@@ -1,0 +1,6 @@
+# contiene la Steam Web API key: nunca subirlo
+config.json
+__pycache__/
+build/
+dist/
+*.spec
