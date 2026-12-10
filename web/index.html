@@ -39,7 +39,12 @@
   .logo .ic { width: 18px; height: 18px; }
   h1 { font-size: 16px; font-weight: 600; letter-spacing: .2px; }
   .top-right { display: flex; align-items: center; gap: 14px; }
-  #stats { color: var(--muted); font-size: 13px; }
+  #stats, #statsNote { color: var(--muted); font-size: 13px; }
+  #stats { display: flex; align-items: center; gap: 14px; }
+  /* cuántos juegos de cada tienda: logo + número, el nombre al pasar el mouse */
+  .stat { display: inline-flex; align-items: center; gap: 5px; cursor: default; }
+  .stat .ic { width: 14px; height: 14px; }
+  .stat:hover { color: var(--text); }
 
   .layout { flex: 1; min-height: 0; display: flex; }
 
@@ -289,7 +294,7 @@
 <header>
   <div class="brand"><div class="logo"><svg class="ic"><use href="#i-dice"/></svg></div><h1>Jugame Roulette</h1></div>
   <div class="top-right">
-    <span id="stats"></span>
+    <span id="stats"></span><span id="statsNote"></span>
     <button id="refresh" class="btn ghost sm" title="Volver a leer la biblioteca y los datos de la tienda"><svg class="ic"><use href="#i-refresh"/></svg>Actualizar</button>
   </div>
 </header>
@@ -504,8 +509,18 @@
     const fam = games.filter(g => g.family.length).length;
     const per = Object.fromEntries(Object.keys(STORES).map(k => [k, games.filter(g => g.store === k).length]));
     const mine = per.steam - fam, others = games.length - per.steam;
-    $("stats").textContent = `${games.length} juegos` + (fam || others ? ` · ${mine} de Steam` : "") + (fam ? ` · ${fam} de la familia` : "")
-      + ["epic", "gog", "msstore", "gamepass"].map(k => per[k] ? ` · ${per[k]} de ${STORES[k]}` : "").join("") + ` · ${installed} instalados`;
+    const stat = (icon, n, title) => {
+      const el = Object.assign(document.createElement("span"), { className: "stat", title });
+      el.innerHTML = `<svg class="ic"><use href="#i-${icon}"/></svg>`; el.append(n); return el;
+    };
+    const parts = [`${games.length} juegos`];
+    if (fam || others) {
+      parts.push(stat("steam", mine, "Steam"));
+      if (fam) parts.push(stat("home", fam, "Biblioteca familiar"));
+      for (const k of ["epic", "gog", "msstore", "gamepass"]) if (per[k]) parts.push(stat(k, per[k], { epic: "Epic Games", gamepass: "PC Game Pass" }[k] || STORES[k]));
+    }
+    $("stats").replaceChildren(...parts, `${installed} instalados`);
+    $("statsNote").textContent = "";
     $("storeRow").style.display = others ? "" : "none";
     for (const o of $("storeSel").options) o.hidden = o.value !== "all" && !per[o.value];
     $("epicNote").style.display = res.epic_missing ? "" : "none";
@@ -525,9 +540,9 @@
       const res = await pywebview.api.library(refresh, !refresh && !games.length);
       handle(res);
       if (!res.cached) return;
-      $("stats").textContent += " · actualizando…";
+      $("statsNote").textContent = "actualizando…";
       try { handle(await pywebview.api.library(), true); }
-      catch { $("stats").textContent = $("stats").textContent.replace("actualizando…", "sin conexión, datos guardados"); }
+      catch { $("statsNote").textContent = "sin conexión, datos guardados"; }
     } catch (e) { $("errorText").textContent = "No pude leer tu biblioteca: " + (e.message || e); screen("errorScreen"); }
   }
 
