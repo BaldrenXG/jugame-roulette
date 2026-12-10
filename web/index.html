@@ -154,7 +154,7 @@
   .overlay.on { display: grid; animation: fade .15s ease-out; }
   @keyframes fade { from { opacity: 0; } }
   .box {
-    width: 460px; max-height: 100%; background: var(--surface); border: 1px solid var(--line2); border-radius: 14px;
+    width: 460px; max-height: calc(100vh - 40px); background: var(--surface); border: 1px solid var(--line2); border-radius: 14px;
     padding: 26px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 30px 80px rgba(0,0,0,.5);
   }
   .box h2 { font-size: 20px; font-weight: 600; }
@@ -201,6 +201,22 @@
   .seg button { flex: 1; cursor: pointer; font: inherit; font-size: 12.5px; padding: 5px 8px; border: 0; border-radius: 6px; background: none; color: var(--muted); }
   .seg button:hover { color: var(--text); }
   .seg button.on { background: rgba(91,140,255,.18); color: var(--text); }
+  /* votación (se copia a WhatsApp / Discord) */
+  #pollBtn { align-self: flex-start; margin-top: -4px; }
+  /* la lista se achica con scroll para que los botones de abajo siempre se vean */
+  #pollList { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  .poll-row {
+    display: flex; align-items: center; gap: 12px; padding: 6px 10px; border-radius: 8px; cursor: pointer; flex-shrink: 0;
+    background: var(--field); border: 1px solid transparent; font-size: 14px;
+  }
+  .poll-row:hover { border-color: var(--accent); }
+  .poll-row .num { width: 26px; height: 26px; flex-shrink: 0; display: grid; place-items: center; border-radius: 6px; font-weight: 700; font-size: 13px; color: white; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+  .poll-row .thumb { width: 82px; height: 38px; }
+  .poll-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .poll-row button { cursor: pointer; display: inline-flex; padding: 6px; border: 0; border-radius: 6px; background: none; color: var(--muted); }
+  .poll-row button:hover { color: var(--text); background: var(--surface2); }
+  .poll-row button:disabled { opacity: .3; cursor: default; }
+  .note { font-size: 12.5px !important; color: var(--faint) !important; }
   .fam { cursor: pointer; display: inline-flex; color: var(--faint); }
   .fam:hover { color: var(--muted); }
   .fam.on { color: var(--ok); }
@@ -217,6 +233,7 @@
   <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
   <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M10 12h11"/><path d="M10 18h11"/><path d="M10 6h11"/><path d="M4 10h2"/><path d="M4 6h1v4"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></symbol>
   <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.97a4 4 0 0 0 3.3-1.7l5.45-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.97a4 4 0 0 1 3.3 1.7l.9 1.4"/><path d="M22 18h-5.97a4 4 0 0 1-3.3-1.7l-.9-1.4"/></symbol>
 </svg>
 <div id="backdrop"></div>
@@ -299,6 +316,8 @@
         <button class="btn lg" id="ignore" disabled title="No volver a sortear este juego"><svg class="ic"><use href="#i-ban"/></svg>Ignorar</button>
       </div>
       <div id="poolCount"></div>
+      <button class="btn ghost sm" id="pollBtn" onclick="openPoll()" title="Elegir varios juegos al azar para votar por WhatsApp o Discord">
+        <svg class="ic"><use href="#i-list"/></svg>Armar votación</button>
     </div>
   </main>
 </div>
@@ -342,6 +361,23 @@
   </div>
 </div>
 
+<div class="overlay modal" id="pollScreen">
+  <div class="box" style="width: 520px">
+    <h2>Votación</h2>
+    <p>Juegos al azar que cumplen tus filtros. Cambiá los que no te convenzan y, cuando el chat decida, hacé clic en el ganador.</p>
+    <div class="field-row">Cantidad
+      <div class="seg" id="pollSize" style="flex: 1"><button>3</button><button>4</button><button>5</button><button>6</button><button>7</button></div>
+    </div>
+    <div id="pollList"></div>
+    <p class="note" id="pollNote"></p>
+    <div class="inline">
+      <button class="btn" id="pollReroll" style="flex: 1"><svg class="ic"><use href="#i-shuffle"/></svg>Sortear todos de nuevo</button>
+      <button class="btn primary" id="pollCopy" style="flex: 1">Copiar lista</button>
+    </div>
+    <button class="btn lg" onclick="screen(null)">Listo</button>
+  </div>
+</div>
+
 <div class="overlay" id="errorScreen">
   <div class="box"><h2>Algo salió mal</h2><p class="error" id="errorText"></p>
     <button class="btn lg" onclick="load()">Reintentar</button></div>
@@ -354,7 +390,8 @@
   let games = [], pick = null, spinning = false;
   const filters = new Set();
   // "📁 Colección" / "🏷 Tag" → Set de appids; incl/excl guardan esas etiquetas
-  let groups = new Map(), prefs = { filters: [], incl: [], excl: [], ignored: [], maxHours: null, recent: [], tagDepth: 10, profiles: {}, favFriends: [], collapsed: [], family: [], partyMode: "all" };
+  let groups = new Map(), prefs = { filters: [], incl: [], excl: [], ignored: [], maxHours: null, recent: [], tagDepth: 10, profiles: {}, favFriends: [], collapsed: [], family: [], partyMode: "all", pollSize: 5 };
+  let poll = []; // juegos de la votación actual, en orden
   let collections = [];
   // amigos elegidos para la ruleta compartida: steamid → {name, avatar, appids: Set}. No se guarda entre sesiones.
   const party = new Map();
@@ -376,6 +413,7 @@
     $("stats").textContent = `${games.length - fam} juegos` + (fam ? ` · ${fam} de la familia` : "") + ` · ${installed} instalados`;
     $("mineChip").style.display = fam ? "" : "none";
     collections = res.collections;
+    poll = []; // la lista de juegos cambió: la votación anterior ya no aplica
     prefs = { ...prefs, ...res.prefs };
     applyPrefs();
     screen(null);
@@ -642,6 +680,60 @@
     spinning = false; $("spin").disabled = $("play").disabled = $("ignore").disabled = false;
     $("spinLabel").textContent = "Otra vez";
   }
+
+  // --- votación (se copia a WhatsApp / Discord) ---
+  const shuffled = list => list.map(g => [Math.random(), g]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+
+  function openPoll() {
+    // se mantiene la lista anterior (por si ya la copiaste al chat); "Sortear todos de nuevo" arma otra
+    if (!poll.length) poll = shuffled(pool()).slice(0, prefs.pollSize);
+    paintPoll(); screen("pollScreen");
+  }
+
+  function paintPoll() {
+    const spare = pool().filter(g => !poll.includes(g)).length;
+    $("pollList").replaceChildren(...poll.map((g, i) => {
+      const row = document.createElement("div"); row.className = "poll-row"; row.title = "Elegir como ganador";
+      const swap = document.createElement("button"); swap.title = "Cambiar este juego"; swap.disabled = !spare;
+      swap.innerHTML = '<svg class="ic"><use href="#i-shuffle"/></svg>';
+      swap.onclick = e => {
+        e.stopPropagation();
+        const others = pool().filter(x => !poll.includes(x));
+        if (others.length) { poll[i] = others[Math.floor(Math.random() * others.length)]; paintPoll(); }
+      };
+      row.onclick = () => { // el ganador pasa a ser el juego elegido
+        pick = g; show(g, true); screen(null);
+        $("play").disabled = $("ignore").disabled = false;
+      };
+      row.append(Object.assign(document.createElement("div"), { className: "num", textContent: i + 1 }), thumbImg(g),
+        Object.assign(document.createElement("span"), { textContent: g.name }), swap);
+      return row;
+    }));
+    for (const b of $("pollSize").children) b.classList.toggle("on", +b.textContent === prefs.pollSize);
+    $("pollNote").textContent = poll.length < prefs.pollSize ? `Con estos filtros solo hay ${poll.length} juego(s).` : "";
+    $("pollCopy").disabled = poll.length < 2;
+  }
+
+  // un juego por renglón; en Discord los números en emoji sirven también para votar con reacciones
+  const KEYCAPS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣"];
+  const pollText = () => ["¿Qué juego sigue? 🎮", ...poll.map((g, i) => `${KEYCAPS[i]} ${g.name}`)].join("\n");
+
+  for (const b of $("pollSize").children) b.onclick = () => {
+    prefs.pollSize = +b.textContent;
+    // ajusta la lista actual sin rehacerla: recorta o suma juegos nuevos
+    poll = poll.slice(0, prefs.pollSize).concat(shuffled(pool().filter(g => !poll.includes(g)))).slice(0, prefs.pollSize);
+    paintPoll(); render();
+  };
+  $("pollReroll").onclick = () => { poll = shuffled(pool()).slice(0, prefs.pollSize); paintPoll(); };
+  $("pollCopy").onclick = async () => {
+    try { await navigator.clipboard.writeText(pollText()); }
+    catch { // por si el portapapeles moderno no está disponible
+      const t = Object.assign(document.createElement("textarea"), { value: pollText() });
+      document.body.append(t); t.select(); document.execCommand("copy"); t.remove();
+    }
+    $("pollCopy").textContent = "¡Copiado!";
+    setTimeout(() => $("pollCopy").textContent = "Copiar lista", 1500);
+  };
 
   $("spin").onclick = spin;
   $("refresh").onclick = () => load(true);
