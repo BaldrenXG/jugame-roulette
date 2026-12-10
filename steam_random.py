@@ -1,18 +1,21 @@
-"""Steam Random: elige un juego al azar de tu biblioteca de Steam (instalados o no).
+"""Jugame Roulette: elige un juego al azar de tu biblioteca de Steam y Epic (instalados o no).
 
 Python hace el trabajo (Steam local + Web API); la interfaz es web/index.html dentro de pywebview.
 """
-import json, os, re, sys, urllib.error, urllib.parse, urllib.request, winreg
+import base64, binascii, datetime, json, os, re, sys, urllib.error, urllib.parse, urllib.request, winreg
 from pathlib import Path
 
 import webview
 
 HERE = Path(__file__).parent  # en el .exe es la carpeta temporal donde PyInstaller descomprime web/
 # en el .exe los datos van a %APPDATA%: la carpeta temporal se borra y la del .exe puede no tener permisos
-DATA = Path(os.environ["APPDATA"]) / "Steam Random" if getattr(sys, "frozen", False) else HERE
+DATA = Path(os.environ["APPDATA"]) / "Jugame Roulette" if getattr(sys, "frozen", False) else HERE
+if getattr(sys, "frozen", False) and not DATA.exists() and (DATA.parent / "Steam Random").exists():
+    (DATA.parent / "Steam Random").rename(DATA)  # mudanza desde el nombre anterior de la app
 DATA.mkdir(exist_ok=True)
 CONFIG = DATA / "config.json"
 STORE_CACHE = DATA / "store_cache.json"
+LIBRARY_CACHE = DATA / "library_cache.json"  # última biblioteca armada, para abrir al instante
 CACHE_VERSION = 2  # subirlo cuando cambia lo que se guarda por juego, así se vuelve a pedir
 # Steam movió las imágenes de juegos nuevos a rutas con hash; la tienda nos da la ruta exacta
 ASSETS_CDN = "https://shared.akamai.steamstatic.com/store_item_assets/"
@@ -163,6 +166,82 @@ def family_games(key, family_ids, mine):
     return list(shared.values())
 
 
+EPIC_DATA = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData")) / "Epic/EpicGamesLauncher/Data"
+EPIC_V2 = Path(os.environ.get("LOCALAPPDATA", "")) / "com.epicgames.eglv2"  # launcher nuevo: todo en JSON, con horas
+EPIC_ID = re.compile(r"[\w.-]+:[\w.-]+:[\w.-]+")  # namespace:catalogItemId:appName
+
+
+def epic_from_catalog(items, installed, hours={}, last={}):
+    """Juegos base (sin DLC) del catálogo del Epic Launcher, ya con la forma que usa la interfaz."""
+    out = []
+    for x in items:
+        paths = {c.get("path") for c in x.get("categories", [])}
+        app = next((r["appId"] for r in x.get("releaseInfo", []) if r.get("appId") and "Windows" in r.get("platform", [])), None)
+        if not {"games", "applications"} <= paths or (x.get("mainGameItem") or {}).get("id") or not app:
+            continue
+        img = {k["type"]: k["url"] for k in x.get("keyImages", [])}
+        small = lambda t, w, h: img.get(t) and f"{img[t]}?w={w}&h={h}&resize=1&quality=medium"  # las originales pesan ~1 MB
+        epic_id = f'{x["namespace"]}:{x["id"]}:{app}'
+        out.append({"appid": "epic:" + x["id"], "name": x["title"].strip(), "hours": hours.get(app, 0), "installed": app in installed,
+                    "last_played": last.get(epic_id, 0), "family": [], "tags": [], "store": "epic", "epic": epic_id,
+                    "cover": small("DieselGameBoxTall", 600, 800), "header": small("DieselGameBox", 460, 259),
+                    "hero": small("DieselGameBox", 1280, 720), "reviews": None, "positive": None, "released": None})
+    return out
+
+
+def epic_v2():
+    """Caché del launcher nuevo de Epic (v2, %LOCALAPPDATA%/com.epicgames.eglv2): (items, instalados, horas, último uso)."""
+    libs = sorted((EPIC_V2 / "cache/prod/account").glob("*/library-cache.json"), key=lambda p: p.stat().st_mtime)
+    if not libs:
+        return None
+    acc = libs[-1].parent  # si se usaron varias cuentas, la última que abrió el launcher
+    read = lambda p: json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    owned = {i["appId"]["itemId"] for i in read(libs[-1]).get("items", []) if i.get("owned", True)}
+    items = [v["item"] for k, v in read(EPIC_V2 / "cache/prod/catalog-cache.json").get("items", {}).items() if k in owned]
+    inst = EPIC_V2 / "installations.jsonl"  # primera línea: encabezado; después, una instalación por línea
+    installed = {json.loads(l).get("artifactId") for l in inst.read_text(encoding="utf-8").splitlines()[1:] if l.strip()} if inst.exists() else set()
+    hours = {p["artifactId"]: round(p["totalTime"] / 3600, 1) for p in read(acc / "playtime-cache.json").get("items", [])}
+    last = {k: int(datetime.datetime.fromisoformat(v[:19] + "+00:00").timestamp())  # trae nanosegundos: cortamos a segundos
+            for k, v in read(EPIC_V2 / "last-played.json").get(acc.name, {}).items()}
+    return items, installed, hours, last
+
+
+def epic_v1():
+    """Caché del launcher viejo de Epic (%PROGRAMDATA%): (items, instalados). Sin horas."""
+    cat = EPIC_DATA / "Catalog/catcache.bin"
+    if not cat.exists():
+        return None
+    items = json.loads(base64.b64decode(cat.read_bytes()))
+    installed = set()
+    for m in (EPIC_DATA / "Manifests").glob("*.item"):
+        try:
+            installed.add(json.loads(m.read_text(encoding="utf-8"))["AppName"])
+        except (ValueError, KeyError):
+            pass
+    return items, installed
+
+
+def epic_games(skip_names):
+    """Biblioteca de Epic leída de la caché del launcher (no hace falta login ni API).
+
+    Primero el launcher nuevo (v2); si no está o está vacío, el viejo.
+    shortcut: no hay tags ni reseñas de Epic; para eso hay que loguearse en la API interna de Epic.
+    Los juegos que también están en Steam (mismo nombre normalizado) se dejan afuera.
+    """
+    for source in (epic_v2, epic_v1):
+        try:
+            data = source()
+        except (OSError, ValueError, KeyError, binascii.Error):
+            continue  # caché en un formato que no conocemos: probamos la otra o seguimos solo con Steam
+        if data and data[0]:
+            return [g for g in epic_from_catalog(*data) if norm_name(g["name"]) not in skip_names]
+    return []
+
+
+def norm_name(name):
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
 def load_config():
     return json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
 
@@ -185,10 +264,17 @@ def to_view(games, installed, store):
 class Api:
     """Métodos que la interfaz llama con window.pywebview.api.<metodo>()."""
 
-    def library(self, refresh=False):
+    def library(self, refresh=False, cached=False):
+        """Biblioteca completa. Con cached=True devuelve al instante la última guardada (si hay);
+        la interfaz la muestra y después pide la nueva a Steam."""
         cfg = load_config()
         if not cfg.get("api_key"):
             return {"needs_key": True}
+        if cached and LIBRARY_CACHE.exists():
+            try:  # las prefs siempre frescas: las guardadas en el cache pueden ser viejas
+                return {**json.loads(LIBRARY_CACHE.read_text(encoding="utf-8")), "prefs": cfg.get("prefs", {}), "cached": True}
+            except ValueError:
+                pass  # cache roto: se arma de cero
         steam = steam_path()
         sid = cfg.get("steam_id") or steam_id(steam)
         try:
@@ -205,13 +291,18 @@ class Api:
             for g in shared:
                 g["playtime_forever"], g["rtime_last_played"] = played.get(g["appid"], (0, 0))
         games += shared
-        if refresh:  # se vuelven a pedir tags e imágenes de todos los juegos
+        if refresh is True:  # solo el botón "Actualizar": vuelve a pedir tags e imágenes de todos los juegos
             STORE_CACHE.unlink(missing_ok=True)
         store = store_info([g["appid"] for g in games])
         app_tags = {int(a): set(i.get("tags", [])) for a, i in store["apps"].items()}
-        return {"games": to_view(games, installed_ids(steam), store),
-                "collections": collections(steam, sid, app_tags),
-                "prefs": cfg.get("prefs", {})}
+        view = [{**g, "store": "steam"} for g in to_view(games, installed_ids(steam), store)]
+        epic = epic_games({norm_name(g["name"]) for g in view})
+        view += epic
+        # launcher instalado pero sin juegos leídos: casi siempre falta abrir la Biblioteca una vez para que arme la caché
+        epic_missing = not epic and any(p.exists() for p in (EPIC_DATA.parent, EPIC_V2, Path(os.environ.get("LOCALAPPDATA", "")) / "Epic Games/Launcher"))
+        result = {"games": view, "collections": collections(steam, sid, app_tags), "epic_missing": epic_missing}
+        LIBRARY_CACHE.write_text(json.dumps(result), encoding="utf-8")
+        return {**result, "prefs": cfg.get("prefs", {})}
 
     def save_prefs(self, prefs):
         """Filtros, exclusiones y juegos ignorados; se guardan para la próxima vez."""
@@ -257,7 +348,25 @@ class Api:
         # Steam se encarga de instalarlo si no está instalado
         os.startfile(f"steam://rungameid/{int(appid)}")
 
+    def play_epic(self, epic_id):
+        # el launcher de Epic ofrece instalarlo si no está instalado
+        if EPIC_ID.fullmatch(str(epic_id)):
+            os.startfile(f"com.epicgames.launcher://apps/{urllib.parse.quote(epic_id)}?action=launch&silent=true")
 
+
+_epic = epic_from_catalog([
+    {"id": "c1", "namespace": "ns", "title": " Juego ", "categories": [{"path": "games"}, {"path": "applications"}],
+     "mainGameItem": {"id": ""}, "releaseInfo": [{"appId": "App1", "platform": ["Windows"]}],
+     "keyImages": [{"type": "DieselGameBoxTall", "url": "u"}]},
+    {"id": "dlc", "namespace": "ns", "title": "DLC", "categories": [{"path": "games"}, {"path": "applications"}],
+     "mainGameItem": {"id": "c1"}, "releaseInfo": [{"appId": "D", "platform": ["Windows"]}], "keyImages": []},
+], {"App1"})
+assert [(g["appid"], g["name"], g["installed"], g["epic"], g["header"]) for g in _epic] ==     [("epic:c1", "Juego", True, "ns:c1:App1", None)] and _epic[0]["cover"].startswith("u?w=600")
+_epic = epic_from_catalog(_epic_items := [{"id": "c1", "namespace": "ns", "title": "J", "categories": [{"path": "games"}, {"path": "applications"}],
+                           "releaseInfo": [{"appId": "App1", "platform": ["Windows"]}]}], set(), {"App1": 2.5}, {"ns:c1:App1": 99})
+assert (_epic[0]["hours"], _epic[0]["last_played"], _epic[0]["installed"]) == (2.5, 99, False)
+assert norm_name("Amnesia:  The Dark Descent™") == norm_name("amnesia the dark descent")
+assert EPIC_ID.fullmatch("ns:c1:App1") and not EPIC_ID.fullmatch("x&calc.exe")
 assert library_paths('"path"\t\t"D:\\\\SteamLibrary"') == [Path("D:\\SteamLibrary")]
 assert to_view([{"appid": 1, "name": "X", "playtime_forever": 90}], {1},
                {"apps": {"1": {"tags": [7, 99], "cover": "c"}}, "tags": {"7": "Roguelike"}}) == \
@@ -271,6 +380,6 @@ assert asset_urls({}) == {}
 assert parse_playtime('"apps" { "50" { "LastPlayed" "158" "Playtime" "263" } "70" { "Playtime" "9" } "80" { "x" "1" } "90" { "Playtime" "5" "cloud" { "q" "1" } } }') ==     {50: (263, 158), 70: (9, 0), 90: (5, 0)}
 
 if __name__ == "__main__":
-    webview.create_window("Steam Random", str(HERE / "web" / "index.html"), js_api=Api(),
+    webview.create_window("Jugame Roulette", str(HERE / "web" / "index.html"), js_api=Api(),
                           width=1180, height=760, min_size=(980, 620), background_color="#0a0d14")
     webview.start()

@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Steam Random</title>
+<title>Jugame Roulette</title>
 <style>
   :root {
     --bg: #0a0d14; --surface: #111620; --surface2: #171e2b; --field: #0d121b;
@@ -133,6 +133,7 @@
     box-shadow: 0 4px 12px rgba(0,0,0,.4);
   }
   .loan .ic { width: 13px; height: 13px; }
+  .store-tag { left: auto; right: 10px; background: rgba(20,20,20,.88); border: 1px solid rgba(255,255,255,.18); }
   .badge.loan-badge { color: #c9b2ff; border-color: rgba(155,107,255,.45); background: rgba(155,107,255,.12); }
   .cover.pop { animation: pop .45s ease-out; }
   @keyframes pop { 0% { transform: scale(.94); } 60% { transform: scale(1.03); } 100% { transform: scale(1); } }
@@ -239,7 +240,7 @@
 <div id="backdrop"></div>
 
 <header>
-  <div class="brand"><div class="logo"><svg class="ic"><use href="#i-dice"/></svg></div><h1>Steam Random</h1></div>
+  <div class="brand"><div class="logo"><svg class="ic"><use href="#i-dice"/></svg></div><h1>Jugame Roulette</h1></div>
   <div class="top-right">
     <span id="stats"></span>
     <button id="refresh" class="btn ghost sm" title="Volver a leer la biblioteca y los datos de la tienda"><svg class="ic"><use href="#i-refresh"/></svg>Actualizar</button>
@@ -268,6 +269,10 @@
           <button class="chip" data-filter="played">Ya jugados</button>
           <button class="chip" data-filter="mine" id="mineChip" style="display:none" title="Dejar afuera los juegos de la biblioteca familiar">Solo míos</button>
         </div>
+        <div class="field-row" id="storeRow" style="display:none">Tienda
+          <div class="seg" id="storeSeg" style="flex: 1"><button data-store="all">Todas</button><button data-store="steam">Steam</button><button data-store="epic">Epic</button></div>
+        </div>
+        <p class="note" id="epicNote" style="display:none">No encontré tu biblioteca de Epic. Abrí el Epic Games Launcher, entrá a Biblioteca y después tocá actualizar.</p>
         <div class="field-row">Hasta <input type="number" id="maxHours" min="0" step="0.5" placeholder="sin límite"> horas jugadas</div>
       </div>
     </details>
@@ -390,39 +395,51 @@
   let games = [], pick = null, spinning = false;
   const filters = new Set();
   // "📁 Colección" / "🏷 Tag" → Set de appids; incl/excl guardan esas etiquetas
-  let groups = new Map(), prefs = { filters: [], incl: [], excl: [], ignored: [], maxHours: null, recent: [], tagDepth: 10, profiles: {}, favFriends: [], collapsed: [], family: [], partyMode: "all", pollSize: 5 };
+  let groups = new Map(), prefs = { filters: [], incl: [], excl: [], ignored: [], maxHours: null, recent: [], tagDepth: 10, profiles: {}, favFriends: [], collapsed: [], family: [], partyMode: "all", pollSize: 5, store: "all" };
   let poll = []; // juegos de la votación actual, en orden
   let collections = [];
   // amigos elegidos para la ruleta compartida: steamid → {name, avatar, appids: Set}. No se guarda entre sesiones.
   const party = new Map();
   let friends = null, showAllFriends = false, familyChanged = false;
   // lo que guarda un perfil: los filtros, no los ignorados ni el historial
-  const PROFILE_KEYS = ["filters", "incl", "excl", "maxHours", "tagDepth"];
+  const PROFILE_KEYS = ["filters", "incl", "excl", "maxHours", "tagDepth", "store"];
   const snapshot = () => JSON.stringify(PROFILE_KEYS.map(k => prefs[k]));
 
   function screen(id) {
     for (const o of document.querySelectorAll(".overlay")) o.classList.toggle("on", o.id === id);
   }
 
-  function handle(res) {
+  // keepPrefs: al actualizar en segundo plano no se pisan los filtros que el usuario tocó mientras tanto
+  function handle(res, keepPrefs = false) {
     if (res.needs_key) { $("keyError").textContent = res.error || ""; return screen("keyScreen"); }
     if (res.error) { $("errorText").textContent = res.error; return screen("errorScreen"); }
     games = res.games;
     const installed = games.filter(g => g.installed).length;
-    const fam = games.filter(g => g.family.length).length;
-    $("stats").textContent = `${games.length - fam} juegos` + (fam ? ` · ${fam} de la familia` : "") + ` · ${installed} instalados`;
+    const fam = games.filter(g => g.family.length).length, epic = games.filter(g => g.store === "epic").length;
+    $("stats").textContent = `${games.length - fam - epic} juegos` + (fam ? ` · ${fam} de la familia` : "")
+      + (epic ? ` · ${epic} de Epic` : "") + ` · ${installed} instalados`;
+    $("storeRow").style.display = epic ? "" : "none";
+    $("epicNote").style.display = res.epic_missing ? "" : "none";
     $("mineChip").style.display = fam ? "" : "none";
     collections = res.collections;
-    poll = []; // la lista de juegos cambió: la votación anterior ya no aplica
-    prefs = { ...prefs, ...res.prefs };
+    // la votación sigue con los mismos juegos (ya actualizados); se cae el que ya no esté
+    poll = poll.map(p => games.find(g => g.appid === p.appid)).filter(Boolean);
+    if (!keepPrefs) prefs = { ...prefs, ...res.prefs };
     applyPrefs();
     screen(null);
   }
 
+  // Al abrir: primero la biblioteca guardada (instantáneo) y después la de Steam, sin pantalla de carga.
   async function load(refresh = false) {
     screen("loading");
-    try { handle(await pywebview.api.library(refresh)); }
-    catch (e) { $("errorText").textContent = "No pude leer tu biblioteca: " + (e.message || e); screen("errorScreen"); }
+    try {
+      const res = await pywebview.api.library(refresh, !refresh && !games.length);
+      handle(res);
+      if (!res.cached) return;
+      $("stats").textContent += " · actualizando…";
+      try { handle(await pywebview.api.library(), true); }
+      catch { $("stats").textContent = $("stats").textContent.replace("actualizando…", "sin conexión, datos guardados"); }
+    } catch (e) { $("errorText").textContent = "No pude leer tu biblioteca: " + (e.message || e); screen("errorScreen"); }
   }
 
   // "📁 Colección" y "🏷 Tag" → appids; un tag cuenta solo si está entre los tagDepth más votados del juego
@@ -450,6 +467,7 @@
       (!filters.has("unplayed") || g.hours === 0) &&
       (!filters.has("played") || g.hours > 0) &&
       (!filters.has("mine") || !g.family.length) &&
+      (prefs.store === "all" || g.store === prefs.store) &&
       (prefs.maxHours == null || g.hours <= prefs.maxHours) &&
       (!prefs.incl.length || inAny(prefs.incl, g)) &&
       !inAny(prefs.excl, g) && !ignored.has(g.appid) &&
@@ -489,12 +507,13 @@
     const activeProfile = Object.keys(prefs.profiles).find(k => JSON.stringify(PROFILE_KEYS.map(x => prefs.profiles[k][x])) === snapshot());
     const counts = {
       perfiles: activeProfile || "",
-      biblioteca: filters.size + (prefs.maxHours != null),
+      biblioteca: filters.size + (prefs.maxHours != null) + (prefs.store !== "all"),
       tags: prefs.incl.length + prefs.excl.length,
       amigos: party.size,
       ignorados: prefs.ignored.length,
     };
     for (const [sec, c] of Object.entries(counts)) $("cnt-" + sec).textContent = c || "";
+    for (const b of $("storeSeg").children) b.classList.toggle("on", b.dataset.store === prefs.store);
     const n = pool().length;
     $("poolCount").textContent = (n === 1 ? "1 juego posible" : `${n} juegos posibles`)
       + (!party.size ? "" : party.size > 1 && prefs.partyMode === "any" ? " con alguno de tus amigos" : " en común");
@@ -513,7 +532,8 @@
   // portada vertical; si el juego no la tiene, la horizontal; si tampoco, el nombre.
   // Primero las URLs que da la tienda (los juegos nuevos tienen rutas con hash), después las clásicas.
   function setCover(g) {
-    const urls = [g.cover, cdn + g.appid + "/library_600x900.jpg", g.header, cdn + g.appid + "/header.jpg"].filter(Boolean);
+    const steam = g.store !== "epic";
+    const urls = [g.cover, steam && cdn + g.appid + "/library_600x900.jpg", g.header, steam && cdn + g.appid + "/header.jpg"].filter(Boolean);
     const img = new Image();
     img.alt = g.name;
     img.onerror = () => {
@@ -590,7 +610,7 @@
 
   // miniatura horizontal del juego; si no carga, queda el recuadro vacío
   function thumbImg(g) {
-    const img = Object.assign(new Image(), { className: "thumb", loading: "lazy", src: g.header || cdn + g.appid + "/header.jpg" });
+    const img = Object.assign(new Image(), { className: "thumb", loading: "lazy", src: g.header || (g.store === "epic" ? "" : cdn + g.appid + "/header.jpg") });
     img.onerror = () => { img.onerror = null; img.removeAttribute("src"); };
     return img;
   }
@@ -647,19 +667,23 @@
       tag.innerHTML = '<svg class="ic"><use href="#i-home"/></svg>Prestado';
       $("cover").append(tag);
     }
+    if (g.store === "epic") $("cover").append(Object.assign(document.createElement("div"), { className: "loan store-tag", textContent: "Epic Games" }));
     if (!final) return;
     const meta = [
       [g.installed ? "Instalado" : "No instalado", g.installed ? "ok" : ""],
       ...(g.family.length ? [[`De la biblioteca de ${g.family.join(", ")}`, "loan-badge"]] : []),
-      [g.hours ? `${g.hours} h jugadas` : "Nunca jugado", ""],
     ];
+    // Epic no informa horas sin login: mejor no mostrar "Nunca jugado"
+    if (g.store === "epic") meta.push(["Biblioteca de Epic", ""]);
+    else meta.push([g.hours ? `${g.hours} h jugadas` : "Nunca jugado", ""]);
     if (g.last_played) meta.push([`Jugado por última vez ${ago(g.last_played)}`, ""]);
     if (g.reviews) meta.push([`${g.reviews} · ${g.positive}%`, g.positive >= 80 ? "ok" : g.positive < 50 ? "bad" : ""]);
     if (g.released) meta.push([`Salió en ${new Date(g.released * 1000).getFullYear()}`, ""]);
     $("meta").replaceChildren(...meta.map(([t, c]) => {
       const s = document.createElement("span"); s.className = "badge " + c; s.textContent = t; return s;
     }));
-    $("backdrop").style.backgroundImage = `url("${g.hero || cdn + g.appid + "/library_hero.jpg"}"), url("${g.header || cdn + g.appid + "/header.jpg"}")`;
+    $("backdrop").style.backgroundImage = g.store === "epic" ? `url("${g.hero || g.cover}")`
+      : `url("${g.hero || cdn + g.appid + "/library_hero.jpg"}"), url("${g.header || cdn + g.appid + "/header.jpg"}")`;
     $("backdrop").classList.add("on");
     $("cover").classList.remove("pop"); void $("cover").offsetWidth; $("cover").classList.add("pop");
   }
@@ -737,7 +761,8 @@
 
   $("spin").onclick = spin;
   $("refresh").onclick = () => load(true);
-  $("play").onclick = () => pick && pywebview.api.play(pick.appid);
+  $("play").onclick = () => pick && (pick.epic ? pywebview.api.play_epic(pick.epic) : pywebview.api.play(pick.appid));
+  for (const b of $("storeSeg").children) b.onclick = () => { prefs.store = b.dataset.store; render(); };
   $("ignore").onclick = () => {
     if (!pick || prefs.ignored.includes(pick.appid)) return;
     prefs.ignored.push(pick.appid); render();
@@ -745,7 +770,7 @@
     $("meta").replaceChildren(Object.assign(document.createElement("span"), { className: "badge", textContent: "Ignorado" }));
   };
   suggest($("ignoreInput"),
-    () => games.filter(g => !prefs.ignored.includes(g.appid)).map(g => ({ label: g.name, value: g.appid, game: g })),
+    () => games.filter(g => !prefs.ignored.includes(g.appid)).map(g => ({ label: g.name + (g.store === "epic" ? " · Epic" : ""), value: g.appid, game: g })),
     id => { prefs.ignored.unshift(id); render(); }); // arriba de todo, para ver que se agregó
   // sin favoritos marcados se muestran todos; con favoritos, solo ellos salvo que pidas ver todos
   function filterFriends() {
@@ -792,7 +817,7 @@
     try { handle(await pywebview.api.set_key($("keyInput").value)); }
     catch (err) { $("keyError").textContent = String(err.message || err); screen("keyScreen"); }
   };
-  window.addEventListener("pywebviewready", load);
+  window.addEventListener("pywebviewready", () => load()); // sin pasarle el evento: load(evento) se tomaba como refresh
 </script>
 </body>
 </html>
