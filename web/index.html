@@ -5,117 +5,346 @@
 <title>Steam Random</title>
 <style>
   :root {
-    --bg: #0b0f17; --panel: #141b27; --line: #243044; --text: #e8edf5; --muted: #8a97ab;
-    --accent: #5b8cff; --accent2: #a46bff; --ok: #3ccf91;
+    --bg: #0a0d14; --surface: #111620; --surface2: #171e2b; --field: #0d121b;
+    --line: #222b3b; --line2: #2e3a50; --text: #e9eef6; --muted: #8592a8; --faint: #5b677c;
+    --accent: #5b8cff; --accent2: #9b6bff; --ok: #3ccf91; --danger: #ff7b7b;
+    --radius: 10px;
   }
   * { box-sizing: border-box; margin: 0; }
   body {
-    font-family: "Segoe UI", system-ui, sans-serif; color: var(--text); height: 100vh; overflow: hidden;
-    background: radial-gradient(1200px 600px at 50% -10%, #1b2540 0%, var(--bg) 60%);
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-size: 14px;
+    color: var(--text); background: var(--bg); height: 100vh; overflow: hidden;
     display: flex; flex-direction: column; user-select: none;
   }
+  h1, h2, #name { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
+  .ic { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  ::-webkit-scrollbar { width: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+
   /* fondo borroso con la portada elegida */
   #backdrop {
-    position: fixed; inset: -40px; background-size: cover; background-position: center;
-    filter: blur(40px) brightness(.35); opacity: 0; transition: opacity .6s; z-index: -1;
+    position: fixed; inset: -60px; background-size: cover; background-position: center;
+    filter: blur(60px) brightness(.3) saturate(1.2); opacity: 0; transition: opacity .8s; z-index: -1;
   }
   #backdrop.on { opacity: 1; }
-  header { display: flex; align-items: center; justify-content: space-between; padding: 18px 28px; }
-  h1 { font-size: 20px; letter-spacing: .5px; }
-  h1 span { background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; color: transparent; }
+
+  /* barra superior */
+  header {
+    display: flex; align-items: center; justify-content: space-between; padding: 0 20px; height: 56px; flex-shrink: 0;
+    border-bottom: 1px solid var(--line); background: rgba(10,13,20,.7); backdrop-filter: blur(12px);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .logo { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: white;
+    background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 4px 14px rgba(91,140,255,.35); }
+  .logo .ic { width: 18px; height: 18px; }
+  h1 { font-size: 16px; font-weight: 600; letter-spacing: .2px; }
+  .top-right { display: flex; align-items: center; gap: 14px; }
   #stats { color: var(--muted); font-size: 13px; }
 
-  main { flex: 1; display: flex; align-items: center; justify-content: center; gap: 48px; padding: 0 40px 30px; }
+  .layout { flex: 1; min-height: 0; display: flex; }
+
+  /* barra lateral de filtros */
+  aside {
+    width: 310px; flex-shrink: 0; overflow-y: auto; padding: 8px 18px 24px;
+    border-right: 1px solid var(--line); background: rgba(17,22,32,.72); backdrop-filter: blur(12px);
+  }
+  aside details { border-bottom: 1px solid var(--line); }
+  aside details:last-child { border-bottom: 0; }
+  aside summary {
+    list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 15px 0;
+    font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--faint); transition: color .15s;
+  }
+  aside summary::-webkit-details-marker { display: none; }
+  aside summary:hover { color: var(--muted); }
+  /* flecha que gira al abrir */
+  aside summary::after { content: ""; margin-left: auto; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform .2s; }
+  aside details[open] summary::after { transform: rotate(45deg); }
+  /* cuántos filtros activos tiene la sección (se ve aunque esté cerrada) */
+  .count { font-size: 10.5px; letter-spacing: 0; text-transform: none; padding: 1px 7px; border-radius: 999px; background: rgba(91,140,255,.18); color: var(--accent); }
+  .count:empty { display: none; }
+  .sec { display: flex; flex-direction: column; gap: 10px; padding-bottom: 16px; }
+  .label { font-size: 12px; color: var(--muted); }
+  .field-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .rule { display: flex; flex-direction: column; gap: 6px; }
+  .tokens { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tokens:empty { display: none; }
+
+  input, select {
+    font: inherit; font-size: 13px; color: var(--text); background: var(--field); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 10px; outline: none; user-select: text; transition: border-color .15s;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  input::placeholder { color: var(--faint); }
+  .rule input, #profileName { width: 100%; }
+  #maxHours { width: 96px; }
+
+  /* chips de filtro y tokens */
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip, .profile, .token {
+    display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font: inherit; font-size: 12.5px;
+    padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; color: var(--muted);
+    transition: background .15s, border-color .15s, color .15s;
+  }
+  .chip:hover, .profile:hover { color: var(--text); border-color: var(--faint); }
+  .chip.on, .profile.on { color: var(--text); background: rgba(91,140,255,.16); border-color: var(--accent); }
+  .token { color: var(--text); background: rgba(91,140,255,.14); border-color: rgba(91,140,255,.55); }
+  #excl .token { background: rgba(255,107,129,.12); border-color: rgba(255,107,129,.5); }
+  .token::after, .profile i { content: "✕"; font-style: normal; font-size: 10px; color: var(--muted); }
+  .token:hover::after, .profile i:hover { color: var(--danger); }
+  .avatar { width: 18px; height: 18px; border-radius: 50%; }
+
+  /* botones */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;
+    font: inherit; font-size: 13px; font-weight: 600; padding: 8px 14px; border-radius: 8px;
+    border: 1px solid var(--line2); background: var(--surface2); color: var(--text); transition: background .15s, border-color .15s, opacity .15s, transform .1s;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--faint); background: #1d2535; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.ghost { background: transparent; color: var(--muted); font-weight: 500; }
+  .btn.ghost:hover { color: var(--text); }
+  .btn.sm { padding: 6px 11px; font-size: 12.5px; }
+  .btn.block { width: 100%; }
+  .btn.lg { height: 48px; padding: 0 24px; font-size: 15px; border-radius: var(--radius); }
+  .btn.primary { border: 0; color: white; background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 8px 24px rgba(91,140,255,.3); }
+  .btn.primary:hover:not(:disabled) { background: linear-gradient(135deg, #6d99ff, #a87cff); }
+  .btn.play { border: 0; color: white; background: #1f9d63; }
+  .btn.play:hover:not(:disabled) { background: #23b06f; }
+  .btn.play .ic { fill: currentColor; }
+  .inline { display: flex; gap: 6px; }
+  .inline input { flex: 1; min-width: 0; }
+
+  /* escenario: el juego sorteado */
+  main { flex: 1; min-width: 0; overflow-y: auto; display: flex; align-items: safe center; justify-content: center; gap: 44px; padding: 32px 40px; }
   .cover {
-    width: 280px; aspect-ratio: 2 / 3; border-radius: 14px; overflow: hidden; flex-shrink: 0;
-    background: linear-gradient(160deg, #1d2840, #121826); border: 1px solid var(--line);
-    box-shadow: 0 30px 60px rgba(0,0,0,.55); display: grid; place-items: center; position: relative;
-    transition: transform .25s;
+    width: 264px; aspect-ratio: 2 / 3; border-radius: 14px; overflow: hidden; flex-shrink: 0;
+    background: linear-gradient(160deg, #1a2234, #0f141e); border: 1px solid var(--line);
+    box-shadow: 0 30px 70px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.03) inset;
+    display: grid; place-items: center; position: relative;
   }
   .cover img { width: 100%; height: 100%; object-fit: cover; }
-  .cover .placeholder { padding: 20px; text-align: center; font-size: 20px; font-weight: 600; color: var(--muted); }
+  .cover .placeholder { padding: 24px; text-align: center; font-size: 18px; font-weight: 600; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .cover .placeholder .ic { width: 56px; height: 56px; stroke-width: 1.4; color: var(--faint); }
+  /* etiqueta sobre la portada de los juegos de la biblioteca familiar */
+  .loan {
+    position: absolute; top: 10px; left: 10px; display: flex; align-items: center; gap: 5px; padding: 4px 9px;
+    font-size: 11.5px; font-weight: 600; border-radius: 6px; color: white; background: rgba(124,82,230,.92);
+    box-shadow: 0 4px 12px rgba(0,0,0,.4);
+  }
+  .loan .ic { width: 13px; height: 13px; }
+  .badge.loan-badge { color: #c9b2ff; border-color: rgba(155,107,255,.45); background: rgba(155,107,255,.12); }
   .cover.pop { animation: pop .45s ease-out; }
-  @keyframes pop { 0% { transform: scale(.92); } 60% { transform: scale(1.04); } 100% { transform: scale(1); } }
+  @keyframes pop { 0% { transform: scale(.94); } 60% { transform: scale(1.03); } 100% { transform: scale(1); } }
 
-  .info { max-width: 420px; display: flex; flex-direction: column; gap: 18px; }
-  #name { font-size: 34px; font-weight: 700; line-height: 1.15; }
-  .meta { display: flex; gap: 8px; flex-wrap: wrap; }
-  .badge { font-size: 12px; padding: 5px 10px; border-radius: 999px; background: #1c2536; color: var(--muted); border: 1px solid var(--line); }
-  .badge.ok { color: var(--ok); border-color: #22553f; background: #12261e; }
+  .info { width: 400px; display: flex; flex-direction: column; gap: 16px; }
+  .eyebrow { font-size: 11px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--accent); }
+  #name { font-size: 32px; font-weight: 700; line-height: 1.15; letter-spacing: -.3px; }
+  .meta { display: flex; gap: 6px; flex-wrap: wrap; min-height: 26px; }
+  .badge { font-size: 12px; padding: 4px 10px; border-radius: 6px; background: rgba(255,255,255,.05); color: var(--muted); border: 1px solid var(--line); }
+  .badge.ok { color: var(--ok); border-color: rgba(60,207,145,.35); background: rgba(60,207,145,.08); }
+  .badge.bad { color: #ff9b9b; border-color: rgba(255,107,129,.35); background: rgba(255,107,129,.08); }
+  .actions { display: flex; gap: 10px; margin-top: 8px; }
+  #poolCount { font-size: 12.5px; color: var(--faint); }
+  kbd { font: inherit; font-size: 11px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line2); color: var(--muted); }
 
-  .filters { display: flex; gap: 8px; flex-wrap: wrap; }
-  .chip {
-    cursor: pointer; font-size: 13px; padding: 7px 14px; border-radius: 999px;
-    border: 1px solid var(--line); background: transparent; color: var(--muted); transition: all .15s;
+  /* pantallas completas (carga, key, error) y ventanas emergentes */
+  .overlay { position: fixed; inset: 0; display: none; place-items: center; background: var(--bg); z-index: 5; padding: 20px; }
+  .overlay.modal { background: rgba(5,8,13,.7); backdrop-filter: blur(8px); }
+  .overlay.on { display: grid; animation: fade .15s ease-out; }
+  @keyframes fade { from { opacity: 0; } }
+  .box {
+    width: 460px; max-height: 100%; background: var(--surface); border: 1px solid var(--line2); border-radius: 14px;
+    padding: 26px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 30px 80px rgba(0,0,0,.5);
   }
-  .chip:hover { color: var(--text); }
-  .chip.on { background: #1f2c4a; border-color: var(--accent); color: var(--text); }
-
-  .actions { display: flex; gap: 12px; }
-  button.big {
-    cursor: pointer; border: 0; border-radius: 12px; padding: 14px 26px; font-size: 16px; font-weight: 600;
-    color: white; transition: transform .1s, filter .15s, opacity .15s;
-  }
-  button.big:hover:not(:disabled) { filter: brightness(1.12); }
-  button.big:active:not(:disabled) { transform: scale(.97); }
-  button.big:disabled { opacity: .4; cursor: default; }
-  #spin { background: linear-gradient(90deg, var(--accent), var(--accent2)); box-shadow: 0 8px 24px rgba(91,140,255,.35); }
-  #play { background: #1f8a5b; }
-
-  /* pantallas de carga / key */
-  .overlay { position: fixed; inset: 0; display: none; place-items: center; background: var(--bg); z-index: 5; }
-  .overlay.on { display: grid; }
-  .box { width: 440px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 28px; display: flex; flex-direction: column; gap: 14px; }
-  .box p { color: var(--muted); font-size: 14px; line-height: 1.5; }
-  .box input { padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: #0e141f; color: var(--text); font-family: Consolas, monospace; font-size: 14px; user-select: text; }
-  .error { color: #ff7b7b !important; min-height: 1em; }
-  .spinner { width: 42px; height: 42px; border-radius: 50%; border: 4px solid var(--line); border-top-color: var(--accent); animation: rot 1s linear infinite; }
+  .box h2 { font-size: 20px; font-weight: 600; }
+  .box p { color: var(--muted); font-size: 13.5px; line-height: 1.55; }
+  .box input { padding: 11px 12px; font-size: 14px; }
+  #keyInput { font-family: Consolas, monospace; }
+  .error { color: var(--danger) !important; min-height: 1em; }
+  .spinner { width: 38px; height: 38px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); animation: rot .9s linear infinite; }
   @keyframes rot { to { transform: rotate(360deg); } }
   a { color: var(--accent); }
+  .panel { display: flex; flex-direction: column; gap: 6px; }
+
+  #ignoredList { max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  .ignored-row, .friend-row {
+    display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 8px;
+    background: var(--field); border: 1px solid transparent; font-size: 13.5px;
+  }
+  .ignored-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .thumb { width: 64px; height: 30px; object-fit: cover; border-radius: 4px; flex-shrink: 0; background: var(--surface2); }
+
+  /* desplegable de sugerencias (reemplaza al <datalist> nativo, que no se puede estilar ni lleva imágenes) */
+  .combo { position: relative; }
+  .combo input { width: 100%; }
+  .suggest {
+    display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; max-height: 288px; overflow-y: auto;
+    padding: 4px; background: var(--surface2); border: 1px solid var(--line2); border-radius: 8px; box-shadow: 0 16px 40px rgba(0,0,0,.55);
+  }
+  .suggest.on { display: block; }
+  .opt { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; color: var(--text); }
+  .opt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .opt.active { background: rgba(91,140,255,.18); }
+  .suggest .empty { padding: 8px; font-size: 12.5px; color: var(--faint); }
+  .ignored-row button { cursor: pointer; background: none; border: 0; color: var(--muted); font: inherit; font-size: 12.5px; }
+  .ignored-row button:hover { color: var(--danger); }
+  .friend-row { cursor: pointer; }
+  .friend-row:hover { border-color: var(--line2); }
+  .friend-row.on { border-color: var(--accent); background: rgba(91,140,255,.12); }
+  .friend-row .avatar { width: 32px; height: 32px; }
+  .friend-row small { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .star { cursor: pointer; color: var(--faint); font-size: 17px; line-height: 1; }
+  .star:hover { color: var(--muted); }
+  .star.on { color: #ffc94d; }
+  .seg { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line2); border-radius: 8px; }
+  .seg button { flex: 1; cursor: pointer; font: inherit; font-size: 12.5px; padding: 5px 8px; border: 0; border-radius: 6px; background: none; color: var(--muted); }
+  .seg button:hover { color: var(--text); }
+  .seg button.on { background: rgba(91,140,255,.18); color: var(--text); }
+  .fam { cursor: pointer; display: inline-flex; color: var(--faint); }
+  .fam:hover { color: var(--muted); }
+  .fam.on { color: var(--ok); }
+  .fam .ic { width: 18px; height: 18px; }
 </style>
 </head>
 <body>
+<!-- íconos (trazos estilo Lucide), se usan con <svg class="ic"><use href="#i-..."/></svg> -->
+<svg style="display:none">
+  <symbol id="i-dice" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+  <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.97a4 4 0 0 0 3.3-1.7l5.45-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.97a4 4 0 0 1 3.3 1.7l.9 1.4"/><path d="M22 18h-5.97a4 4 0 0 1-3.3-1.7l-.9-1.4"/></symbol>
+</svg>
 <div id="backdrop"></div>
 
 <header>
-  <h1>🎲 <span>Steam Random</span></h1>
-  <div id="stats"></div>
+  <div class="brand"><div class="logo"><svg class="ic"><use href="#i-dice"/></svg></div><h1>Steam Random</h1></div>
+  <div class="top-right">
+    <span id="stats"></span>
+    <button id="refresh" class="btn ghost sm" title="Volver a leer la biblioteca y los datos de la tienda"><svg class="ic"><use href="#i-refresh"/></svg>Actualizar</button>
+  </div>
 </header>
 
-<main>
-  <div class="cover" id="cover"><div class="placeholder">?</div></div>
-  <div class="info">
-    <div id="name">¿Qué jugamos hoy?</div>
-    <div class="meta" id="meta"></div>
-    <div class="filters">
-      <button class="chip" data-filter="installed">Solo instalados</button>
-      <button class="chip" data-filter="unplayed">Nunca jugados</button>
-      <button class="chip" data-filter="played">Ya jugados</button>
+<div class="layout">
+  <aside>
+    <details data-sec="perfiles" open>
+      <summary>Perfiles <span class="count" id="cnt-perfiles"></span></summary>
+      <div class="sec">
+        <div class="tokens" id="profiles"></div>
+        <div class="inline">
+          <input id="profileName" placeholder="Nombre del perfil">
+          <button class="btn sm" id="saveProfile" title="Guardar los filtros actuales con este nombre"><svg class="ic"><use href="#i-plus"/></svg>Guardar</button>
+        </div>
+      </div>
+    </details>
+
+    <details data-sec="biblioteca" open>
+      <summary>Biblioteca <span class="count" id="cnt-biblioteca"></span></summary>
+      <div class="sec">
+        <div class="filters">
+          <button class="chip" data-filter="installed">Solo instalados</button>
+          <button class="chip" data-filter="unplayed">Nunca jugados</button>
+          <button class="chip" data-filter="played">Ya jugados</button>
+          <button class="chip" data-filter="mine" id="mineChip" style="display:none" title="Dejar afuera los juegos de la biblioteca familiar">Solo míos</button>
+        </div>
+        <div class="field-row">Hasta <input type="number" id="maxHours" min="0" step="0.5" placeholder="sin límite"> horas jugadas</div>
+      </div>
+    </details>
+
+    <details data-sec="tags" open>
+      <summary>Tags y colecciones <span class="count" id="cnt-tags"></span></summary>
+      <div class="sec">
+        <div class="rule"><span class="label">Solo de</span><div class="tokens" id="incl"></div>
+          <input placeholder="Agregar tag o colección" data-rule="incl" autocomplete="off" spellcheck="false"></div>
+        <div class="rule"><span class="label">Excluir</span><div class="tokens" id="excl"></div>
+          <input placeholder="Agregar tag o colección" data-rule="excl" autocomplete="off" spellcheck="false"></div>
+        <div class="field-row">Contar los
+          <select id="tagDepth"><option>5</option><option>10</option><option>20</option></select>
+          tags más votados</div>
+      </div>
+    </details>
+
+    <details data-sec="amigos" open>
+      <summary>Amigos <span class="count" id="cnt-amigos"></span></summary>
+      <div class="sec">
+        <div class="tokens" id="party"></div>
+        <div class="seg" id="partyMode" style="display:none" title="Con dos o más amigos: qué juegos entran en la ruleta">
+          <button data-mode="all">Lo tienen todos</button><button data-mode="any">Lo tiene alguno</button>
+        </div>
+        <button class="btn sm block" onclick="openFriends()" title="Sortear solo entre juegos que tienen todos"><svg class="ic"><use href="#i-users"/></svg>Jugar con amigos…</button>
+      </div>
+    </details>
+
+    <details data-sec="ignorados" open>
+      <summary>Ignorados <span class="count" id="cnt-ignorados"></span></summary>
+      <div class="sec">
+        <button class="btn sm ghost block" id="ignoredInfo" onclick="screen('ignoredScreen')"></button>
+      </div>
+    </details>
+  </aside>
+
+  <main>
+    <div class="cover" id="cover"><div class="placeholder"><svg class="ic"><use href="#i-dice"/></svg></div></div>
+    <div class="info">
+      <div class="eyebrow">Tu próximo juego</div>
+      <div id="name">¿Qué jugamos hoy?</div>
+      <div class="meta" id="meta"><span class="badge">Tocá Girar o apretá <kbd>Espacio</kbd></span></div>
+      <div class="actions">
+        <button class="btn lg primary" id="spin"><svg class="ic"><use href="#i-shuffle"/></svg><span id="spinLabel">Girar</span></button>
+        <button class="btn lg play" id="play" disabled><svg class="ic"><use href="#i-play"/></svg>Jugar</button>
+        <button class="btn lg" id="ignore" disabled title="No volver a sortear este juego"><svg class="ic"><use href="#i-ban"/></svg>Ignorar</button>
+      </div>
+      <div id="poolCount"></div>
     </div>
-    <div class="actions">
-      <button class="big" id="spin">Girar</button>
-      <button class="big" id="play" disabled>▶ Jugar</button>
-    </div>
-  </div>
-</main>
+  </main>
+</div>
 
 <div class="overlay on" id="loading"><div class="spinner"></div></div>
 
 <div class="overlay" id="keyScreen">
   <form class="box" id="keyForm">
+    <div class="logo"><svg class="ic"><use href="#i-dice"/></svg></div>
     <h2>Conectá tu cuenta de Steam</h2>
     <p>Para ver toda tu biblioteca (incluidos los juegos no instalados) necesitás una
       <b>Steam Web API key</b>. Sacala gratis en <b>steamcommunity.com/dev/apikey</b>
       (en el dominio podés poner <code>localhost</code>).</p>
     <input id="keyInput" placeholder="Pegá tu API key acá" autocomplete="off" spellcheck="false">
     <p class="error" id="keyError"></p>
-    <button class="big" style="background:linear-gradient(90deg,var(--accent),var(--accent2))">Guardar</button>
+    <button class="btn lg primary">Guardar</button>
   </form>
+</div>
+
+<div class="overlay modal" id="ignoredScreen">
+  <div class="box">
+    <h2>Juegos ignorados</h2>
+    <p>Estos juegos nunca salen en la ruleta.</p>
+    <input id="ignoreInput" placeholder="Buscá un juego para ignorarlo" autocomplete="off" spellcheck="false">
+    <div id="ignoredList"></div>
+    <button class="btn lg" onclick="screen(null)">Listo</button>
+  </div>
+</div>
+
+<div class="overlay modal" id="friendsScreen">
+  <div class="box">
+    <h2>¿Con quién jugás?</h2>
+    <p>La ruleta va a elegir entre los juegos que tienen todos. Los amigos con la biblioteca privada no se pueden sumar.
+      Marcá con ★ a tus favoritos y la lista te muestra solo a ellos.
+      Si compartís biblioteca (plan familiar), marcá a esa persona con <svg class="ic" style="vertical-align:-3px"><use href="#i-home"/></svg>
+      y sus juegos se suman a los tuyos.</p>
+    <button class="btn sm ghost" id="showAllFriends" style="align-self: flex-start"></button>
+    <input id="friendSearch" placeholder="Buscá un amigo" autocomplete="off" spellcheck="false">
+    <div id="friendList" class="panel" style="max-height: 320px; overflow-y: auto"></div>
+    <button class="btn lg" onclick="closeFriends()">Listo</button>
+  </div>
 </div>
 
 <div class="overlay" id="errorScreen">
   <div class="box"><h2>Algo salió mal</h2><p class="error" id="errorText"></p>
-    <button class="big" style="background:#2a3550" onclick="load()">Reintentar</button></div>
+    <button class="btn lg" onclick="load()">Reintentar</button></div>
 </div>
 
 <script>
@@ -124,6 +353,15 @@
   const cdn = "https://cdn.cloudflare.steamstatic.com/steam/apps/";
   let games = [], pick = null, spinning = false;
   const filters = new Set();
+  // "📁 Colección" / "🏷 Tag" → Set de appids; incl/excl guardan esas etiquetas
+  let groups = new Map(), prefs = { filters: [], incl: [], excl: [], ignored: [], maxHours: null, recent: [], tagDepth: 10, profiles: {}, favFriends: [], collapsed: [], family: [], partyMode: "all" };
+  let collections = [];
+  // amigos elegidos para la ruleta compartida: steamid → {name, avatar, appids: Set}. No se guarda entre sesiones.
+  const party = new Map();
+  let friends = null, showAllFriends = false, familyChanged = false;
+  // lo que guarda un perfil: los filtros, no los ignorados ni el historial
+  const PROFILE_KEYS = ["filters", "incl", "excl", "maxHours", "tagDepth"];
+  const snapshot = () => JSON.stringify(PROFILE_KEYS.map(k => prefs[k]));
 
   function screen(id) {
     for (const o of document.querySelectorAll(".overlay")) o.classList.toggle("on", o.id === id);
@@ -134,47 +372,256 @@
     if (res.error) { $("errorText").textContent = res.error; return screen("errorScreen"); }
     games = res.games;
     const installed = games.filter(g => g.installed).length;
-    $("stats").textContent = `${games.length} juegos · ${installed} instalados`;
+    const fam = games.filter(g => g.family.length).length;
+    $("stats").textContent = `${games.length - fam} juegos` + (fam ? ` · ${fam} de la familia` : "") + ` · ${installed} instalados`;
+    $("mineChip").style.display = fam ? "" : "none";
+    collections = res.collections;
+    prefs = { ...prefs, ...res.prefs };
+    applyPrefs();
     screen(null);
   }
 
-  async function load() {
+  async function load(refresh = false) {
     screen("loading");
-    try { handle(await pywebview.api.library()); }
+    try { handle(await pywebview.api.library(refresh)); }
     catch (e) { $("errorText").textContent = "No pude leer tu biblioteca: " + (e.message || e); screen("errorScreen"); }
   }
 
+  // "📁 Colección" y "🏷 Tag" → appids; un tag cuenta solo si está entre los tagDepth más votados del juego
+  function buildGroups() {
+    groups = new Map(collections.map(c => ["📁 " + c.name, new Set(c.appids)]));
+    const tags = new Map();
+    for (const g of games) for (const t of g.tags.slice(0, prefs.tagDepth)) (tags.get(t) || tags.set(t, new Set()).get(t)).add(g.appid);
+    for (const t of [...tags.keys()].sort()) groups.set("🏷 " + t, tags.get(t));
+  }
+
+  // pasa prefs a los controles (al cargar y al elegir un perfil)
+  function applyPrefs() {
+    filters.clear(); prefs.filters.forEach(f => filters.add(f));
+    $("maxHours").value = prefs.maxHours ?? "";
+    $("tagDepth").value = prefs.tagDepth;
+    for (const d of document.querySelectorAll("aside details")) d.open = !prefs.collapsed.includes(d.dataset.sec);
+    buildGroups(); render();
+  }
+
   function pool() {
+    const ignored = new Set(prefs.ignored);
+    const inAny = (labels, g) => labels.some(l => groups.get(l)?.has(g.appid));
     return games.filter(g =>
       (!filters.has("installed") || g.installed) &&
       (!filters.has("unplayed") || g.hours === 0) &&
-      (!filters.has("played") || g.hours > 0));
+      (!filters.has("played") || g.hours > 0) &&
+      (!filters.has("mine") || !g.family.length) &&
+      (prefs.maxHours == null || g.hours <= prefs.maxHours) &&
+      (!prefs.incl.length || inAny(prefs.incl, g)) &&
+      !inAny(prefs.excl, g) && !ignored.has(g.appid) &&
+      (!party.size || [...party.values()][prefs.partyMode === "any" ? "some" : "every"](f => f.appids.has(g.appid))));
   }
 
-  // portada vertical; si el juego no la tiene, la horizontal; si tampoco, el nombre
+  // pinta chips, listas y contador de ignorados según prefs, y los guarda
+  function render() {
+    prefs.filters = [...filters];
+    for (const x of document.querySelectorAll(".chip")) x.classList.toggle("on", filters.has(x.dataset.filter));
+    for (const rule of ["incl", "excl"]) $(rule).replaceChildren(...prefs[rule].map(l => {
+      const t = document.createElement("span"); t.className = "token"; t.textContent = l; t.title = "Quitar";
+      t.onclick = () => { prefs[rule] = prefs[rule].filter(x => x !== l); render(); };
+      return t;
+    }));
+    const current = snapshot();
+    $("profiles").replaceChildren(...Object.keys(prefs.profiles).sort().map(name => {
+      const chip = document.createElement("span"); chip.textContent = name; chip.title = "Usar este perfil";
+      chip.className = "profile" + (JSON.stringify(PROFILE_KEYS.map(k => prefs.profiles[name][k])) === current ? " on" : "");
+      chip.onclick = () => { Object.assign(prefs, structuredClone(prefs.profiles[name])); applyPrefs(); };
+      const del = Object.assign(document.createElement("i"), { textContent: "✕", title: "Borrar perfil" });
+      del.onclick = e => { e.stopPropagation(); delete prefs.profiles[name]; render(); };
+      chip.append(del);
+      return chip;
+    }));
+    $("ignoredInfo").textContent = prefs.ignored.length ? `Administrar ${prefs.ignored.length} juego(s) ignorado(s)` : "Elegir juegos para ignorar";
+    const byId = new Map(games.map(g => [g.appid, g]));
+    $("ignoredList").replaceChildren(...prefs.ignored.map(id => {
+      const row = document.createElement("div"); row.className = "ignored-row";
+      const quitar = Object.assign(document.createElement("button"), { textContent: "✕ Quitar" });
+      quitar.onclick = () => { prefs.ignored = prefs.ignored.filter(x => x !== id); render(); };
+      const g = byId.get(id);
+      row.append(thumbImg(g || { appid: id }), Object.assign(document.createElement("span"), { textContent: g?.name || `App ${id}` }), quitar);
+      return row;
+    }));
+    if (!prefs.ignored.length) $("ignoredList").append(Object.assign(document.createElement("p"), { textContent: "Todavía no ignoraste ningún juego." }));
+    const activeProfile = Object.keys(prefs.profiles).find(k => JSON.stringify(PROFILE_KEYS.map(x => prefs.profiles[k][x])) === snapshot());
+    const counts = {
+      perfiles: activeProfile || "",
+      biblioteca: filters.size + (prefs.maxHours != null),
+      tags: prefs.incl.length + prefs.excl.length,
+      amigos: party.size,
+      ignorados: prefs.ignored.length,
+    };
+    for (const [sec, c] of Object.entries(counts)) $("cnt-" + sec).textContent = c || "";
+    const n = pool().length;
+    $("poolCount").textContent = (n === 1 ? "1 juego posible" : `${n} juegos posibles`)
+      + (!party.size ? "" : party.size > 1 && prefs.partyMode === "any" ? " con alguno de tus amigos" : " en común");
+    $("partyMode").style.display = party.size > 1 ? "" : "none";
+    for (const b of $("partyMode").children) b.classList.toggle("on", b.dataset.mode === prefs.partyMode);
+    $("party").replaceChildren(...[...party].map(([id, f]) => {
+      const t = document.createElement("span"); t.className = "token"; t.title = "Quitar";
+      if (f.avatar) t.append(Object.assign(new Image(), { src: f.avatar, className: "avatar" }));
+      t.append(f.name);
+      t.onclick = () => toggleFriend(id);
+      return t;
+    }));
+    pywebview.api.save_prefs(prefs);
+  }
+
+  // portada vertical; si el juego no la tiene, la horizontal; si tampoco, el nombre.
+  // Primero las URLs que da la tienda (los juegos nuevos tienen rutas con hash), después las clásicas.
   function setCover(g) {
+    const urls = [g.cover, cdn + g.appid + "/library_600x900.jpg", g.header, cdn + g.appid + "/header.jpg"].filter(Boolean);
     const img = new Image();
     img.alt = g.name;
-    img.src = cdn + g.appid + "/library_600x900.jpg";
     img.onerror = () => {
-      if (!img.src.endsWith("header.jpg")) img.src = cdn + g.appid + "/header.jpg";
-      else { const d = document.createElement("div"); d.className = "placeholder"; d.textContent = g.name; $("cover").replaceChildren(d); }
+      if (!img.isConnected) return; // imagen de un giro anterior que falló tarde: no pisar la portada actual
+      if (urls.length) img.src = urls.shift();
+      else { const d = document.createElement("div"); d.className = "placeholder"; d.textContent = g.name; img.replaceWith(d); }
     };
     $("cover").replaceChildren(img);
+    img.src = urls.shift();
+  }
+
+  async function openFriends() {
+    screen("friendsScreen");
+    showAllFriends = false;
+    if (friends) return filterFriends();
+    $("friendList").replaceChildren(Object.assign(document.createElement("p"), { textContent: "Cargando amigos…" }));
+    try {
+      const res = await pywebview.api.friends();
+      if (res.error) return $("friendList").replaceChildren(Object.assign(document.createElement("p"), { className: "error", textContent: res.error }));
+      friends = res.friends;
+      $("friendList").replaceChildren(...friends.map(f => {
+        const row = document.createElement("div"); row.className = "friend-row"; row.dataset.id = f.steamid;
+        const star = Object.assign(document.createElement("span"), { textContent: "★", title: "Favorito" });
+        star.className = "star" + (prefs.favFriends.includes(f.steamid) ? " on" : "");
+        star.onclick = e => {
+          e.stopPropagation();
+          const fav = !prefs.favFriends.includes(f.steamid);
+          prefs.favFriends = fav ? [...prefs.favFriends, f.steamid] : prefs.favFriends.filter(x => x !== f.steamid);
+          star.classList.toggle("on", fav); render(); filterFriends();
+        };
+        row.append(star);
+        if (f.avatar) row.append(Object.assign(new Image(), { src: f.avatar, className: "avatar" }));
+        row.append(f.name, document.createElement("small"));
+        const fam = document.createElement("span");
+        fam.className = "fam" + (prefs.family.includes(f.steamid) ? " on" : ""); fam.title = "Comparte biblioteca conmigo (familia)";
+        fam.innerHTML = '<svg class="ic"><use href="#i-home"/></svg>';
+        fam.onclick = e => {
+          e.stopPropagation();
+          const on = !prefs.family.includes(f.steamid);
+          prefs.family = on ? [...prefs.family, f.steamid] : prefs.family.filter(x => x !== f.steamid);
+          fam.classList.toggle("on", on); familyChanged = true; render();
+        };
+        row.append(fam);
+        row.onclick = () => toggleFriend(f.steamid);
+        return row;
+      }));
+      filterFriends();
+    } catch (e) {
+      $("friendList").replaceChildren(Object.assign(document.createElement("p"), { className: "error", textContent: "No pude leer tus amigos: " + (e.message || e) }));
+    }
+  }
+
+  // si cambió la familia hay que volver a leer la biblioteca (los juegos compartidos se suman en el backend)
+  function closeFriends() {
+    screen(null);
+    if (familyChanged) { familyChanged = false; load(); }
+  }
+
+  async function toggleFriend(id) {
+    const row = document.querySelector(`.friend-row[data-id="${id}"]`), note = row?.querySelector("small");
+    if (party.has(id)) party.delete(id);
+    else {
+      const f = friends.find(f => f.steamid === id);
+      if (note) note.textContent = "cargando…";
+      let appids = [];
+      try { appids = (await pywebview.api.friend_games(id)).appids; } catch { }
+      if (!appids.length) { if (note) note.textContent = "biblioteca privada"; return; }
+      if (note) note.textContent = `${appids.length} juegos`;
+      party.set(id, { name: f.name, avatar: f.avatar, appids: new Set(appids) });
+    }
+    row?.classList.toggle("on", party.has(id));
+    render();
+  }
+
+  // miniatura horizontal del juego; si no carga, queda el recuadro vacío
+  function thumbImg(g) {
+    const img = Object.assign(new Image(), { className: "thumb", loading: "lazy", src: g.header || cdn + g.appid + "/header.jpg" });
+    img.onerror = () => { img.onerror = null; img.removeAttribute("src"); };
+    return img;
+  }
+
+  // Buscador con lista desplegable propia. items() → [{label, value, game?}]; pick(value) al elegir.
+  function suggest(input, items, pick) {
+    const wrap = Object.assign(document.createElement("div"), { className: "combo" });
+    const box = Object.assign(document.createElement("div"), { className: "suggest" });
+    input.replaceWith(wrap); wrap.append(input, box);
+    let shown = [], active = 0;
+    const paint = () => [...box.children].forEach((el, i) => el.classList.toggle("active", i === active));
+    const choose = it => { pick(it.value); input.value = ""; open(); };
+    function open() {
+      const q = input.value.trim().toLowerCase();
+      // primero los que empiezan con lo buscado, después los que lo contienen
+      shown = items().map(it => [it.label.toLowerCase().indexOf(q), it]).filter(([i]) => i >= 0)
+        .sort((a, b) => (a[0] > 0) - (b[0] > 0) || a[1].label.localeCompare(b[1].label)).slice(0, 60).map(([, it]) => it);
+      active = 0;
+      box.replaceChildren(...shown.map((it, i) => {
+        const el = Object.assign(document.createElement("div"), { className: "opt" });
+        if (it.game) el.append(thumbImg(it.game));
+        el.append(Object.assign(document.createElement("span"), { textContent: it.label }));
+        el.onmousedown = e => { e.preventDefault(); choose(it); }; // mousedown: antes de que el input pierda el foco
+        el.onmousemove = () => { if (active !== i) { active = i; paint(); } };
+        return el;
+      }));
+      if (!shown.length) box.append(Object.assign(document.createElement("div"), { className: "empty", textContent: "Sin resultados" }));
+      paint(); box.classList.add("on");
+    }
+    input.addEventListener("focus", open);
+    input.addEventListener("input", open);
+    input.addEventListener("blur", () => box.classList.remove("on"));
+    input.addEventListener("keydown", e => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        active = Math.max(0, Math.min(shown.length - 1, active + (e.key === "ArrowDown" ? 1 : -1)));
+        paint(); box.children[active]?.scrollIntoView({ block: "nearest" });
+      } else if (e.key === "Enter" && shown[active]) { e.preventDefault(); choose(shown[active]); }
+      else if (e.key === "Escape") { e.stopPropagation(); input.blur(); }
+    });
+  }
+
+  function ago(ts) {
+    const days = (Date.now() / 1000 - ts) / 86400, rtf = new Intl.RelativeTimeFormat("es", { numeric: "auto" });
+    return days < 30 ? rtf.format(-Math.round(days), "day")
+      : days < 365 ? rtf.format(-Math.round(days / 30), "month") : rtf.format(-Math.round(days / 365), "year");
   }
 
   function show(g, final) {
     $("name").textContent = g.name;
     setCover(g);
+    if (g.family.length) {
+      const tag = Object.assign(document.createElement("div"), { className: "loan", title: `De la biblioteca de ${g.family.join(", ")}` });
+      tag.innerHTML = '<svg class="ic"><use href="#i-home"/></svg>Prestado';
+      $("cover").append(tag);
+    }
     if (!final) return;
     const meta = [
       [g.installed ? "Instalado" : "No instalado", g.installed ? "ok" : ""],
+      ...(g.family.length ? [[`De la biblioteca de ${g.family.join(", ")}`, "loan-badge"]] : []),
       [g.hours ? `${g.hours} h jugadas` : "Nunca jugado", ""],
     ];
+    if (g.last_played) meta.push([`Jugado por última vez ${ago(g.last_played)}`, ""]);
+    if (g.reviews) meta.push([`${g.reviews} · ${g.positive}%`, g.positive >= 80 ? "ok" : g.positive < 50 ? "bad" : ""]);
+    if (g.released) meta.push([`Salió en ${new Date(g.released * 1000).getFullYear()}`, ""]);
     $("meta").replaceChildren(...meta.map(([t, c]) => {
       const s = document.createElement("span"); s.className = "badge " + c; s.textContent = t; return s;
     }));
-    $("backdrop").style.backgroundImage = `url(${cdn}${g.appid}/library_hero.jpg), url(${cdn}${g.appid}/header.jpg)`;
+    $("backdrop").style.backgroundImage = `url("${g.hero || cdn + g.appid + "/library_hero.jpg"}"), url("${g.header || cdn + g.appid + "/header.jpg"}")`;
     $("backdrop").classList.add("on");
     $("cover").classList.remove("pop"); void $("cover").offsetWidth; $("cover").classList.add("pop");
   }
@@ -182,25 +629,71 @@
   async function spin() {
     const p = pool();
     if (!p.length) { $("name").textContent = "Ningún juego cumple esos filtros"; $("meta").replaceChildren(); return; }
-    spinning = true; $("spin").disabled = $("play").disabled = true; $("meta").replaceChildren();
+    spinning = true; $("spin").disabled = $("play").disabled = $("ignore").disabled = true; $("meta").replaceChildren();
     const rnd = () => p[Math.floor(Math.random() * p.length)];
     for (let delay = 45; delay < 380; delay *= 1.15) { show(rnd(), false); await sleep(delay); }
-    pick = rnd();
+    // evita los últimos sorteados; con pools chicos evita menos, para que siempre quede donde elegir
+    const recent = new Set(prefs.recent.slice(0, Math.min(10, Math.floor(p.length / 2))));
+    const fresh = p.filter(g => !recent.has(g.appid));
+    pick = fresh[Math.floor(Math.random() * fresh.length)];
+    prefs.recent = [pick.appid, ...prefs.recent.filter(x => x !== pick.appid)].slice(0, 10);
+    pywebview.api.save_prefs(prefs);
     show(pick, true);
-    spinning = false; $("spin").disabled = $("play").disabled = false;
-    $("spin").textContent = "Otra vez";
+    spinning = false; $("spin").disabled = $("play").disabled = $("ignore").disabled = false;
+    $("spinLabel").textContent = "Otra vez";
   }
 
   $("spin").onclick = spin;
+  $("refresh").onclick = () => load(true);
   $("play").onclick = () => pick && pywebview.api.play(pick.appid);
-  document.addEventListener("keydown", e => { if (e.code === "Space" && !spinning && !document.querySelector(".overlay.on")) { e.preventDefault(); spin(); } });
+  $("ignore").onclick = () => {
+    if (!pick || prefs.ignored.includes(pick.appid)) return;
+    prefs.ignored.push(pick.appid); render();
+    $("ignore").disabled = $("play").disabled = true;
+    $("meta").replaceChildren(Object.assign(document.createElement("span"), { className: "badge", textContent: "Ignorado" }));
+  };
+  suggest($("ignoreInput"),
+    () => games.filter(g => !prefs.ignored.includes(g.appid)).map(g => ({ label: g.name, value: g.appid, game: g })),
+    id => { prefs.ignored.unshift(id); render(); }); // arriba de todo, para ver que se agregó
+  // sin favoritos marcados se muestran todos; con favoritos, solo ellos salvo que pidas ver todos
+  function filterFriends() {
+    const q = $("friendSearch").value.toLowerCase(), onlyFavs = prefs.favFriends.length && !showAllFriends;
+    $("showAllFriends").style.display = prefs.favFriends.length ? "" : "none";
+    $("showAllFriends").textContent = showAllFriends ? "★ Ver solo favoritos" : "Ver todos los amigos";
+    for (const r of document.querySelectorAll(".friend-row"))
+      r.style.display = r.textContent.toLowerCase().includes(q) && (!onlyFavs || prefs.favFriends.includes(r.dataset.id)) ? "" : "none";
+  }
+  $("friendSearch").oninput = filterFriends;
+  $("showAllFriends").onclick = () => { showAllFriends = !showAllFriends; filterFriends(); };
+  for (const d of document.querySelectorAll("aside details")) d.ontoggle = () => {
+    prefs.collapsed = [...document.querySelectorAll("aside details:not([open])")].map(x => x.dataset.sec);
+    pywebview.api.save_prefs(prefs);
+  };
+  for (const b of $("partyMode").children) b.onclick = () => { prefs.partyMode = b.dataset.mode; render(); };
+  $("tagDepth").onchange = () => { prefs.tagDepth = +$("tagDepth").value; buildGroups(); render(); };
+  $("saveProfile").onclick = () => {
+    const name = $("profileName").value.trim();
+    if (!name) return $("profileName").focus();
+    prefs.profiles[name] = structuredClone(Object.fromEntries(PROFILE_KEYS.map(k => [k, prefs[k]]))); // mismo nombre = lo actualiza
+    $("profileName").value = ""; render();
+  };
+  $("profileName").onkeydown = e => { if (e.key === "Enter") $("saveProfile").click(); };
+  $("maxHours").oninput = () => {
+    const v = $("maxHours").valueAsNumber;
+    prefs.maxHours = v >= 0 ? v : null; // vacío o inválido = sin límite
+    render();
+  };
+  for (const inp of document.querySelectorAll(".rule input[data-rule]")) suggest(inp,
+    () => [...groups.keys()].filter(l => !prefs[inp.dataset.rule].includes(l)).map(l => ({ label: l, value: l })),
+    l => { prefs[inp.dataset.rule].push(l); render(); });
+  document.addEventListener("keydown", e => { if (e.code === "Space" && !spinning && !document.querySelector(".overlay.on") && !["INPUT", "SELECT"].includes(e.target.tagName)) { e.preventDefault(); spin(); } });
   for (const c of document.querySelectorAll(".chip")) c.onclick = () => {
     const f = c.dataset.filter;
     filters.has(f) ? filters.delete(f) : filters.add(f);
     // "nunca jugados" y "ya jugados" se excluyen entre sí
     if (f === "unplayed") filters.delete("played");
     if (f === "played") filters.delete("unplayed");
-    for (const x of document.querySelectorAll(".chip")) x.classList.toggle("on", filters.has(x.dataset.filter));
+    render();
   };
   $("keyForm").onsubmit = async e => {
     e.preventDefault(); screen("loading");

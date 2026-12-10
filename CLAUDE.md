@@ -15,6 +15,13 @@ python steam_random.py
 ```
 Las aserciones al final de `steam_random.py` son el self-check de la lógica; corren al importar.
 
+## Armar el .exe
+```
+pip install pyinstaller
+python -m PyInstaller --noconfirm --onefile --windowed --name "Steam Random" --icon icon.ico --add-data "web;web" steam_random.py
+```
+Sale en `dist/Steam Random.exe`. En el .exe, `config.json` y `store_cache.json` van a `%APPDATA%\Steam Random` (ver `DATA` en `steam_random.py`); corriendo con Python siguen al lado del script. Necesita el runtime WebView2 (viene con Windows 10/11 actualizados).
+
 ## Decisiones
 - Interfaz en HTML/CSS (pywebview) para que se pueda hacer linda; nada de frameworks JS por ahora.
 - Textos de la app en español rioplatense.

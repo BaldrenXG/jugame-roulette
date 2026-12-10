@@ -4,3 +4,5 @@ __pycache__/
 build/
 dist/
 *.spec
+# cache de tags/imágenes de la tienda
+store_cache.json
