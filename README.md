@@ -1,20 +1,20 @@
 # Jugame Roulette
 
-¿No sabés a qué jugar? Jugame Roulette lee tu biblioteca de **Steam** y **Epic Games** (instalados o no) y te elige un juego al azar. Es una app de escritorio para Windows.
+¿No sabés a qué jugar? Jugame Roulette lee tu biblioteca de **Steam**, **Epic Games**, **GOG** y los instalados desde la **Microsoft Store**, y si querés el catálogo de **PC Game Pass** (instalados o no), y te elige un juego al azar. Es una app de escritorio para Windows.
 
 Es parte de **Jugame**, una web para registrar y reseñar juegos que está en camino.
 
 ## Qué hace
 
 - **Ruleta** sobre toda tu biblioteca, con portada, horas jugadas, reseñas y fecha de salida.
-- **Filtros:** solo instalados, nunca jugados, ya jugados, tope de horas y tienda (Steam o Epic).
+- **Filtros:** solo instalados, nunca jugados, ya jugados, tope de horas y tienda.
 - **Tags y colecciones de Steam** para incluir o excluir (por ejemplo, "nada de roguelikes").
 - **Juegos ignorados**, que nunca salen en la ruleta.
 - **Perfiles** para guardar combinaciones de filtros.
 - **Jugar con amigos:** elegí amigos de Steam y la ruleta te muestra solo juegos que tienen todos (o alguno).
 - **Biblioteca familiar:** suma los juegos que te prestan por Steam Family.
 - **Votación:** arma una lista de 3 a 7 juegos al azar para copiar a WhatsApp o Discord y que voten.
-- Con **Jugar**, el juego abre en Steam o Epic (si no está instalado, el launcher te ofrece instalarlo).
+- Con **Jugar**, el juego abre en su launcher (Steam, Epic, GOG Galaxy o la app de Xbox); si no está instalado, te ofrece instalarlo.
 
 ## Descargar
 
@@ -35,6 +35,8 @@ Tu perfil de Steam tiene que tener los **detalles de juegos públicos** para que
 La key se guarda **solo en tu PC** (`%APPDATA%\Jugame Roulette\config.json`) y únicamente se usa para hablar con Steam. No la compartas: cada persona usa la suya.
 
 Epic no necesita key: la app lee la caché del Epic Games Launcher, así que alcanza con haberlo abierto alguna vez con tu cuenta. Si no aparecen tus juegos de Epic, abrí el launcher, entrá a Biblioteca y tocá actualizar en la app.
+
+GOG tampoco necesita key: con **GOG Galaxy** aparece toda tu biblioteca; sin Galaxy, solo los juegos instalados. **PC Game Pass** se suma prendiendo "Tengo PC Game Pass" en Biblioteca (la app no puede comprobar si tenés la suscripción).
 
 ## Correr desde el código
 
@@ -61,4 +63,4 @@ Sale en `dist/Jugame Roulette.exe`.
 
 ## Licencia
 
-[MIT](LICENSE). No está afiliada a Valve ni a Epic Games.
+[MIT](LICENSE). No está afiliada a Valve, Epic Games, GOG ni Microsoft.

@@ -92,6 +92,20 @@
 
   /* chips de filtro y tokens */
   .filters { display: flex; flex-wrap: wrap; gap: 6px; }
+  /* Biblioteca: interruptores en lista y etiquetas alineadas */
+  .lbl { width: 58px; flex-shrink: 0; }
+  #storeRow, #playSeg { min-width: 0; }
+  .sec .filters:has(.toggle) { flex-direction: column; flex-wrap: nowrap; gap: 2px; }
+  .toggle {
+    display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px;
+    cursor: pointer; font: inherit; font-size: 13px; color: var(--muted); background: none; text-align: left;
+  }
+  .toggle:hover { background: var(--field); color: var(--text); }
+  .toggle i { position: relative; width: 30px; height: 17px; border-radius: 999px; background: var(--line2); transition: background .15s; flex-shrink: 0; }
+  .toggle i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: #cfd6e4; transition: transform .15s; }
+  .toggle.on { color: var(--text); }
+  .toggle.on i { background: var(--accent); }
+  .toggle.on i::after { transform: translateX(13px); background: white; }
   .chip, .profile, .token {
     display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font: inherit; font-size: 12.5px;
     padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; color: var(--muted);
@@ -145,7 +159,18 @@
     box-shadow: 0 4px 12px rgba(0,0,0,.4);
   }
   .loan .ic { width: 13px; height: 13px; }
-  .store-tag { left: auto; right: 10px; background: rgba(20,20,20,.88); border: 1px solid rgba(255,255,255,.18); }
+  /* cinta colgando arriba a la derecha de la portada: de qué tienda es el juego */
+  .ribbon {
+    position: absolute; top: 0; right: 16px; width: 60px; padding: 12px 0 22px;
+    display: grid; place-items: center; color: white; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
+  }
+  .ribbon.steam { background: linear-gradient(180deg, #171a21, #2a5f8f); }
+  .ribbon.epic { background: linear-gradient(180deg, #1a1a1a, #4a4a4a); }
+  .ribbon.gog { background: linear-gradient(180deg, #3d1442, #86328a); }
+  .ribbon.msstore { background: linear-gradient(180deg, #0a2a4a, #0078d4); }
+  .ribbon.gamepass { background: linear-gradient(180deg, #0b3d0b, #107c10); }
+  .ribbon .ic { width: 33px; height: 33px; }
+  #finish.on { color: #7ee2a8; border-color: rgba(31,157,99,.6); background: rgba(31,157,99,.14); }
   .badge.loan-badge { color: #c9b2ff; border-color: rgba(155,107,255,.45); background: rgba(155,107,255,.12); }
   .cover.pop { animation: pop .45s ease-out; }
   @keyframes pop { 0% { transform: scale(.94); } 60% { transform: scale(1.03); } 100% { transform: scale(1); } }
@@ -180,7 +205,7 @@
   a { color: var(--accent); }
   .panel { display: flex; flex-direction: column; gap: 6px; }
 
-  #ignoredList { max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  #ignoredList, #finishedList { max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
   .ignored-row, .friend-row {
     display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 8px;
     background: var(--field); border: 1px solid transparent; font-size: 13.5px;
@@ -247,6 +272,13 @@
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
   <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <!-- logos de las tiendas (Simple Icons, CC0) -->
+  <symbol id="i-steam" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z"/></symbol>
+  <symbol id="i-epic" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M3.537 0C2.165 0 1.66.506 1.66 1.879V18.44a4.262 4.262 0 00.02.433c.031.3.037.59.316.92.027.033.311.245.311.245.153.075.258.13.43.2l8.335 3.491c.433.199.614.276.928.27h.002c.314.006.495-.071.928-.27l8.335-3.492c.172-.07.277-.124.43-.2 0 0 .284-.211.311-.243.28-.33.285-.621.316-.92a4.261 4.261 0 00.02-.434V1.879c0-1.373-.506-1.88-1.878-1.88zm13.366 3.11h.68c1.138 0 1.688.553 1.688 1.696v1.88h-1.374v-1.8c0-.369-.17-.54-.523-.54h-.235c-.367 0-.537.17-.537.539v5.81c0 .369.17.54.537.54h.262c.353 0 .523-.171.523-.54V8.619h1.373v2.143c0 1.144-.562 1.71-1.7 1.71h-.694c-1.138 0-1.7-.566-1.7-1.71V4.82c0-1.144.562-1.709 1.7-1.709zm-12.186.08h3.114v1.274H6.117v2.603h1.648v1.275H6.117v2.774h1.74v1.275h-3.14zm3.816 0h2.198c1.138 0 1.7.564 1.7 1.708v2.445c0 1.144-.562 1.71-1.7 1.71h-.799v3.338h-1.4zm4.53 0h1.4v9.201h-1.4zm-3.13 1.235v3.392h.575c.354 0 .523-.171.523-.54V4.965c0-.368-.17-.54-.523-.54zm-3.74 10.147a1.708 1.708 0 01.591.108 1.745 1.745 0 01.49.299l-.452.546a1.247 1.247 0 00-.308-.195.91.91 0 00-.363-.068.658.658 0 00-.28.06.703.703 0 00-.224.163.783.783 0 00-.151.243.799.799 0 00-.056.299v.008a.852.852 0 00.056.31.7.7 0 00.157.245.736.736 0 00.238.16.774.774 0 00.303.058.79.79 0 00.445-.116v-.339h-.548v-.565H7.37v1.255a2.019 2.019 0 01-.524.307 1.789 1.789 0 01-.683.123 1.642 1.642 0 01-.602-.107 1.46 1.46 0 01-.478-.3 1.371 1.371 0 01-.318-.455 1.438 1.438 0 01-.115-.58v-.008a1.426 1.426 0 01.113-.57 1.449 1.449 0 01.312-.46 1.418 1.418 0 01.474-.309 1.58 1.58 0 01.598-.111 1.708 1.708 0 01.045 0zm11.963.008a2.006 2.006 0 01.612.094 1.61 1.61 0 01.507.277l-.386.546a1.562 1.562 0 00-.39-.205 1.178 1.178 0 00-.388-.07.347.347 0 00-.208.052.154.154 0 00-.07.127v.008a.158.158 0 00.022.084.198.198 0 00.076.066.831.831 0 00.147.06c.062.02.14.04.236.061a3.389 3.389 0 01.43.122 1.292 1.292 0 01.328.17.678.678 0 01.207.24.739.739 0 01.071.337v.008a.865.865 0 01-.081.382.82.82 0 01-.229.285 1.032 1.032 0 01-.353.18 1.606 1.606 0 01-.46.061 2.16 2.16 0 01-.71-.116 1.718 1.718 0 01-.593-.346l.43-.514c.277.223.578.335.9.335a.457.457 0 00.236-.05.157.157 0 00.082-.142v-.008a.15.15 0 00-.02-.077.204.204 0 00-.073-.066.753.753 0 00-.143-.062 2.45 2.45 0 00-.233-.062 5.036 5.036 0 01-.413-.113 1.26 1.26 0 01-.331-.16.72.72 0 01-.222-.243.73.73 0 01-.082-.36v-.008a.863.863 0 01.074-.359.794.794 0 01.214-.283 1.007 1.007 0 01.34-.185 1.423 1.423 0 01.448-.066 2.006 2.006 0 01.025 0zm-9.358.025h.742l1.183 2.81h-.825l-.203-.499H8.623l-.198.498h-.81zm2.197.02h.814l.663 1.08.663-1.08h.814v2.79h-.766v-1.602l-.711 1.091h-.016l-.707-1.083v1.593h-.754zm3.469 0h2.235v.658h-1.473v.422h1.334v.61h-1.334v.442h1.493v.658h-2.255zm-5.3.897l-.315.793h.624zm-1.145 5.19h8.014l-4.09 1.348z"/></symbol>
+  <symbol id="i-gog" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M7.15 15.24H4.36a.4.4 0 0 0-.4.4v2c0 .21.18.4.4.4h2.8v1.32h-3.5c-.56 0-1.02-.46-1.02-1.03v-3.39c0-.56.46-1.02 1.03-1.02h3.48v1.32zM8.16 11.54c0 .58-.47 1.05-1.05 1.05H2.63v-1.35h3.78a.4.4 0 0 0 .4-.4V6.39a.4.4 0 0 0-.4-.4H4.39a.4.4 0 0 0-.41.4v2.02c0 .23.18.4.4.4H6v1.35H3.68c-.58 0-1.05-.46-1.05-1.04V5.68c0-.57.47-1.04 1.05-1.04H7.1c.58 0 1.05.47 1.05 1.04v5.86zM21.36 19.36h-1.32v-4.12h-.93a.4.4 0 0 0-.4.4v3.72h-1.33v-4.12h-.93a.4.4 0 0 0-.4.4v3.72h-1.33v-4.42c0-.56.46-1.02 1.03-1.02h5.61v5.44zM21.37 11.54c0 .58-.47 1.05-1.05 1.05h-4.48v-1.35h3.78a.4.4 0 0 0 .4-.4V6.39a.4.4 0 0 0-.4-.4h-2.03a.4.4 0 0 0-.4.4v2.02c0 .23.18.4.4.4h1.62v1.35H16.9c-.58 0-1.05-.46-1.05-1.04V5.68c0-.57.47-1.04 1.05-1.04h3.43c.58 0 1.05.47 1.05 1.04v5.86zM13.72 4.64h-3.44c-.58 0-1.04.47-1.04 1.04v3.44c0 .58.46 1.04 1.04 1.04h3.44c.57 0 1.04-.46 1.04-1.04V5.68c0-.57-.47-1.04-1.04-1.04m-.3 1.75v2.02a.4.4 0 0 1-.4.4h-2.03a.4.4 0 0 1-.4-.4V6.4c0-.22.17-.4.4-.4H13c.23 0 .4.18.4.4zM12.63 13.92H9.24c-.57 0-1.03.46-1.03 1.02v3.39c0 .57.46 1.03 1.03 1.03h3.39c.57 0 1.03-.46 1.03-1.03v-3.39c0-.56-.46-1.02-1.03-1.02m-.3 1.72v2a.4.4 0 0 1-.4.4v-.01H9.94a.4.4 0 0 1-.4-.4v-1.99c0-.22.18-.4.4-.4h2c.22 0 .4.18.4.4zM23.49 1.1a1.74 1.74 0 0 0-1.24-.52H1.75A1.74 1.74 0 0 0 0 2.33v19.34a1.74 1.74 0 0 0 1.75 1.75h20.5A1.74 1.74 0 0 0 24 21.67V2.33c0-.48-.2-.92-.51-1.24m0 20.58a1.23 1.23 0 0 1-1.24 1.24H1.75A1.23 1.23 0 0 1 .5 21.67V2.33a1.23 1.23 0 0 1 1.24-1.24h20.5a1.24 1.24 0 0 1 1.24 1.24v19.34z"/></symbol>
+  <symbol id="i-gamepass" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M4.102 21.033C6.211 22.881 8.977 24 12 24c3.026 0 5.789-1.119 7.902-2.967 1.877-1.912-4.316-8.709-7.902-11.417-3.582 2.708-9.779 9.505-7.898 11.417zm11.16-14.406c2.5 2.961 7.484 10.313 6.076 12.912C23.002 17.48 24 14.861 24 12.004c0-3.34-1.365-6.362-3.57-8.536 0 0-.027-.022-.082-.042-.063-.022-.152-.045-.281-.045-.592 0-1.985.434-4.805 3.246zM3.654 3.426c-.057.02-.082.041-.086.042C1.365 5.642 0 8.664 0 12.004c0 2.854.998 5.473 2.661 7.533-1.401-2.605 3.579-9.951 6.08-12.91-2.82-2.813-4.216-3.245-4.806-3.245-.131 0-.223.021-.281.046v-.002zM12 3.551S9.055 1.828 6.755 1.746c-.903-.033-1.454.295-1.521.339C7.379.646 9.659 0 11.984 0H12c2.334 0 4.605.646 6.766 2.085-.068-.046-.615-.372-1.52-.339C14.946 1.828 12 3.545 12 3.545v.006z"/></symbol>
+  <symbol id="i-msstore" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M2 2h9.5v9.5H2zM12.5 2H22v9.5h-9.5zM2 12.5h9.5V22H2zM12.5 12.5H22V22h-9.5z"/></symbol>
   <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M10 12h11"/><path d="M10 18h11"/><path d="M10 6h11"/><path d="M4 10h2"/><path d="M4 6h1v4"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></symbol>
@@ -292,16 +324,20 @@
       <summary>Biblioteca <span class="count" id="cnt-biblioteca"></span><span class="help" data-tip="Filtrá por instalados, jugados o sin jugar, tienda y horas jugadas." onclick="event.preventDefault()">?</span></summary>
       <div class="sec">
         <div class="filters">
-          <button class="chip" data-filter="installed">Solo instalados</button>
-          <button class="chip" data-filter="unplayed">Nunca jugados</button>
-          <button class="chip" data-filter="played">Ya jugados</button>
-          <button class="chip" data-filter="mine" id="mineChip" style="display:none" title="Dejar afuera los juegos de la biblioteca familiar">Solo míos</button>
+          <button class="toggle" data-filter="installed">Solo instalados<i></i></button>
+          <button class="toggle" data-filter="unfinished">Sin terminar<i></i></button>
+          <button class="toggle" id="gamepassToggle" title="Suma a la ruleta el catálogo de PC Game Pass (no puedo comprobar si tenés la suscripción)">Tengo PC Game Pass<i></i></button>
+          <button class="toggle" data-filter="mine" id="mineChip" style="display:none" title="Dejar afuera los juegos de la biblioteca familiar">Solo míos<i></i></button>
         </div>
-        <div class="field-row" id="storeRow" style="display:none">Tienda
-          <div class="seg" id="storeSeg" style="flex: 1"><button data-store="all">Todas</button><button data-store="steam">Steam</button><button data-store="epic">Epic</button></div>
+        <div class="field-row"><span class="lbl">Jugados</span>
+          <div class="seg" id="playSeg" style="flex: 1"><button data-play="">Todos</button><button data-play="unplayed">Nunca</button><button data-play="played">Ya jugados</button></div>
+        </div>
+        <div class="field-row" id="storeRow" style="display:none"><span class="lbl">Tienda</span>
+          <select id="storeSel" style="flex: 1"><option value="all">Todas</option><option value="steam">Steam</option><option value="epic">Epic Games</option>
+            <option value="gog">GOG</option><option value="msstore">Microsoft Store</option><option value="gamepass">PC Game Pass</option></select>
         </div>
         <p class="note" id="epicNote" style="display:none">No encontré tu biblioteca de Epic. Abrí el Epic Games Launcher, entrá a Biblioteca y después tocá actualizar.</p>
-        <div class="field-row">Hasta <input type="number" id="maxHours" min="0" step="0.5" placeholder="sin límite"> horas jugadas</div>
+        <div class="field-row"><span class="lbl">Hasta</span><input type="number" id="maxHours" min="0" step="0.5" placeholder="sin límite"> horas jugadas</div>
       </div>
     </details>
 
@@ -329,6 +365,13 @@
       </div>
     </details>
 
+    <details data-sec="terminados" open>
+      <summary>Terminados <span class="count" id="cnt-terminados"></span><span class="help" data-tip="Juegos que ya terminaste. Con el filtro Sin terminar (en Biblioteca) no salen en la ruleta." onclick="event.preventDefault()">?</span></summary>
+      <div class="sec">
+        <button class="btn sm ghost block" id="finishedInfo" onclick="screen('finishedScreen')"></button>
+      </div>
+    </details>
+
     <details data-sec="ignorados" open>
       <summary>Ignorados <span class="count" id="cnt-ignorados"></span><span class="help" data-tip="Juegos que nunca van a salir en la ruleta." onclick="event.preventDefault()">?</span></summary>
       <div class="sec">
@@ -349,8 +392,11 @@
         <button class="btn lg" id="ignore" disabled title="No volver a sortear este juego"><svg class="ic"><use href="#i-ban"/></svg>Ignorar</button>
       </div>
       <div id="poolCount"></div>
-      <button class="btn ghost sm" id="pollBtn" onclick="openPoll()" title="Elegir varios juegos al azar para votar por WhatsApp o Discord">
-        <svg class="ic"><use href="#i-list"/></svg>Armar votación</button>
+      <div class="inline" style="align-self: flex-start">
+        <button class="btn sm" id="finish" disabled title="Marcar o desmarcar este juego como terminado"><svg class="ic"><use href="#i-check"/></svg><span id="finishLabel">Lo terminé</span></button>
+        <button class="btn ghost sm" id="pollBtn" onclick="openPoll()" title="Elegir varios juegos al azar para votar por WhatsApp o Discord">
+          <svg class="ic"><use href="#i-list"/></svg>Armar votación</button>
+      </div>
     </div>
   </main>
 </div>
@@ -376,6 +422,16 @@
     <p>Estos juegos nunca salen en la ruleta.</p>
     <input id="ignoreInput" placeholder="Buscá un juego para ignorarlo" autocomplete="off" spellcheck="false">
     <div id="ignoredList"></div>
+    <button class="btn lg" onclick="screen(null)">Listo</button>
+  </div>
+</div>
+
+<div class="overlay modal" id="finishedScreen">
+  <div class="box">
+    <h2>Juegos terminados</h2>
+    <p>Con el filtro <b>Sin terminar</b> estos juegos no salen en la ruleta.</p>
+    <input id="finishedInput" placeholder="Buscá un juego que hayas terminado" autocomplete="off" spellcheck="false">
+    <div id="finishedList"></div>
     <button class="btn lg" onclick="screen(null)">Listo</button>
   </div>
 </div>
@@ -423,7 +479,9 @@
   let games = [], pick = null, spinning = false;
   const filters = new Set();
   // "📁 Colección" / "🏷 Tag" → Set de appids; incl/excl guardan esas etiquetas
-  let groups = new Map(), prefs = { filters: [], incl: [], excl: [], ignored: [], maxHours: null, recent: [], tagDepth: 10, profiles: {}, favFriends: [], collapsed: [], family: [], partyMode: "all", pollSize: 5, store: "all", shortlist: [], useShortlist: false };
+  let groups = new Map(), prefs = { filters: [], incl: [], excl: [], ignored: [], maxHours: null, recent: [], tagDepth: 10, profiles: {}, favFriends: [], collapsed: [], family: [], partyMode: "all", pollSize: 5, store: "all", shortlist: [], useShortlist: false, finished: [], gamepass: false };
+  const STORES = { steam: "Steam", epic: "Epic", gog: "GOG", msstore: "Microsoft Store", gamepass: "Game Pass" };
+  const storeSuffix = g => g.store === "steam" ? "" : " · " + STORES[g.store];
   let poll = []; // juegos de la votación actual, en orden
   let collections = [];
   // amigos elegidos para la ruleta compartida: steamid → {name, avatar, appids: Set}. No se guarda entre sesiones.
@@ -443,10 +501,13 @@
     if (res.error) { $("errorText").textContent = res.error; return screen("errorScreen"); }
     games = res.games;
     const installed = games.filter(g => g.installed).length;
-    const fam = games.filter(g => g.family.length).length, epic = games.filter(g => g.store === "epic").length;
-    $("stats").textContent = `${games.length} juegos` + (fam || epic ? ` · ${games.length - fam - epic} de Steam` : "") + (fam ? ` · ${fam} de la familia` : "")
-      + (epic ? ` · ${epic} de Epic` : "") + ` · ${installed} instalados`;
-    $("storeRow").style.display = epic ? "" : "none";
+    const fam = games.filter(g => g.family.length).length;
+    const per = Object.fromEntries(Object.keys(STORES).map(k => [k, games.filter(g => g.store === k).length]));
+    const mine = per.steam - fam, others = games.length - per.steam;
+    $("stats").textContent = `${games.length} juegos` + (fam || others ? ` · ${mine} de Steam` : "") + (fam ? ` · ${fam} de la familia` : "")
+      + ["epic", "gog", "msstore", "gamepass"].map(k => per[k] ? ` · ${per[k]} de ${STORES[k]}` : "").join("") + ` · ${installed} instalados`;
+    $("storeRow").style.display = others ? "" : "none";
+    for (const o of $("storeSel").options) o.hidden = o.value !== "all" && !per[o.value];
     $("epicNote").style.display = res.epic_missing ? "" : "none";
     $("mineChip").style.display = fam ? "" : "none";
     collections = res.collections;
@@ -499,6 +560,7 @@
       (!filters.has("unplayed") || g.hours === 0) &&
       (!filters.has("played") || g.hours > 0) &&
       (!filters.has("mine") || !g.family.length) &&
+      (!filters.has("unfinished") || !prefs.finished.includes(g.appid)) &&
       (prefs.store === "all" || g.store === prefs.store) &&
       (prefs.maxHours == null || g.hours <= prefs.maxHours) &&
       (!prefs.incl.length || inAny(prefs.incl, g)) &&
@@ -509,7 +571,7 @@
   // pinta chips, listas y contador de ignorados según prefs, y los guarda
   function render() {
     prefs.filters = [...filters];
-    for (const x of document.querySelectorAll(".chip[data-filter]")) x.classList.toggle("on", filters.has(x.dataset.filter));
+    for (const x of document.querySelectorAll("[data-filter]")) x.classList.toggle("on", filters.has(x.dataset.filter));
     for (const rule of ["incl", "excl"]) $(rule).replaceChildren(...prefs[rule].map(l => {
       const t = document.createElement("span"); t.className = "token"; t.textContent = l; t.title = "Quitar";
       t.onclick = () => { prefs[rule] = prefs[rule].filter(x => x !== l); render(); };
@@ -527,23 +589,25 @@
     }));
     $("ignoredInfo").textContent = prefs.ignored.length ? `Administrar ${prefs.ignored.length} juego(s) ignorado(s)` : "Elegir juegos para ignorar";
     const byId = new Map(games.map(g => [g.appid, g]));
-    $("ignoredList").replaceChildren(...prefs.ignored.map(id => {
-      const row = document.createElement("div"); row.className = "ignored-row";
-      const quitar = Object.assign(document.createElement("button"), { textContent: "✕ Quitar" });
-      quitar.onclick = () => { prefs.ignored = prefs.ignored.filter(x => x !== id); render(); };
-      const g = byId.get(id);
-      row.append(thumbImg(g || { appid: id }), Object.assign(document.createElement("span"), { textContent: g?.name || `App ${id}` }), quitar);
-      return row;
-    }));
-    if (!prefs.ignored.length) $("ignoredList").append(Object.assign(document.createElement("p"), { textContent: "Todavía no ignoraste ningún juego." }));
-    $("shortlist").replaceChildren(...prefs.shortlist.map(id => {
-      const row = document.createElement("div"); row.className = "ignored-row";
-      const g = byId.get(id), name = g?.name || `App ${id}`;
-      const quitar = Object.assign(document.createElement("button"), { textContent: "✕", title: "Quitar" });
-      quitar.onclick = () => { prefs.shortlist = prefs.shortlist.filter(x => x !== id); render(); };
-      row.append(thumbImg(g || { appid: id }), Object.assign(document.createElement("span"), { textContent: name, title: name }), quitar);
-      return row;
-    }));
+    // filas con miniatura, nombre y botón para sacar el juego de prefs[key]
+    const gameRows = (el, key, quitarText, empty) => {
+      el.replaceChildren(...prefs[key].map(id => {
+        const row = document.createElement("div"); row.className = "ignored-row";
+        const g = byId.get(id), name = g?.name || `App ${id}`;
+        const quitar = Object.assign(document.createElement("button"), { textContent: quitarText, title: "Quitar" });
+        quitar.onclick = () => { prefs[key] = prefs[key].filter(x => x !== id); render(); };
+        row.append(thumbImg(g || { appid: id }), Object.assign(document.createElement("span"), { textContent: name, title: name }), quitar);
+        return row;
+      }));
+      if (empty && !prefs[key].length) el.append(Object.assign(document.createElement("p"), { textContent: empty }));
+    };
+    gameRows($("ignoredList"), "ignored", "✕ Quitar", "Todavía no ignoraste ningún juego.");
+    gameRows($("finishedList"), "finished", "✕ Quitar", "Todavía no marcaste ningún juego como terminado.");
+    gameRows($("shortlist"), "shortlist", "✕");
+    $("finishedInfo").textContent = prefs.finished.length ? `Administrar ${prefs.finished.length} juego(s) terminado(s)` : "Marcar juegos terminados";
+    const done = !!pick && prefs.finished.includes(pick.appid);
+    $("finish").classList.toggle("on", done);
+    $("finishLabel").textContent = done ? "Terminado" : "Lo terminé";
     $("shortlistRow").style.display = prefs.shortlist.length ? "" : "none";
     $("shortlistChip").classList.toggle("on", prefs.useShortlist);
     const activeProfile =Object.keys(prefs.profiles).find(k => JSON.stringify(PROFILE_KEYS.map(x => prefs.profiles[k][x])) === snapshot());
@@ -554,9 +618,12 @@
       tags: prefs.incl.length + prefs.excl.length,
       amigos: party.size,
       ignorados: prefs.ignored.length,
+      terminados: prefs.finished.length,
     };
     for (const [sec, c] of Object.entries(counts)) $("cnt-" + sec).textContent = c || "";
-    for (const b of $("storeSeg").children) b.classList.toggle("on", b.dataset.store === prefs.store);
+    $("storeSel").value = prefs.store;
+    $("gamepassToggle").classList.toggle("on", !!prefs.gamepass);
+    for (const b of $("playSeg").children) b.classList.toggle("on", b.dataset.play ? filters.has(b.dataset.play) : !filters.has("played") && !filters.has("unplayed"));
     const n = pool().length;
     $("poolCount").textContent = (n === 1 ? "1 juego posible" : `${n} juegos posibles`)
       + (shortlistOn() ? " de tu selección" : !party.size ? "" : party.size > 1 && prefs.partyMode === "any" ? " con alguno de tus amigos" : " en común");
@@ -575,7 +642,7 @@
   // portada vertical; si el juego no la tiene, la horizontal; si tampoco, el nombre.
   // Primero las URLs que da la tienda (los juegos nuevos tienen rutas con hash), después las clásicas.
   function setCover(g) {
-    const steam = g.store !== "epic";
+    const steam = g.store === "steam";
     const urls = [g.cover, steam && cdn + g.appid + "/library_600x900.jpg", g.header, steam && cdn + g.appid + "/header.jpg"].filter(Boolean);
     const img = new Image();
     img.alt = g.name;
@@ -653,7 +720,7 @@
 
   // miniatura horizontal del juego; si no carga, queda el recuadro vacío
   function thumbImg(g) {
-    const img = Object.assign(new Image(), { className: "thumb", loading: "lazy", src: g.header || (g.store === "epic" ? "" : cdn + g.appid + "/header.jpg") });
+    const img = Object.assign(new Image(), { className: "thumb", loading: "lazy", src: g.header || (g.store === "steam" ? cdn + g.appid + "/header.jpg" : "") });
     img.onerror = () => { img.onerror = null; img.removeAttribute("src"); };
     return img;
   }
@@ -710,7 +777,9 @@
       tag.innerHTML = '<svg class="ic"><use href="#i-home"/></svg>Prestado';
       $("cover").append(tag);
     }
-    if (g.store === "epic") $("cover").append(Object.assign(document.createElement("div"), { className: "loan store-tag", textContent: "Epic Games" }));
+    const ribbon = Object.assign(document.createElement("div"), { className: "ribbon " + g.store, title: g.store === "gamepass" ? "PC Game Pass" : g.store === "epic" ? "Epic Games" : STORES[g.store] });
+    ribbon.innerHTML = `<svg class="ic"><use href="#i-${g.store}"/></svg>`;
+    $("cover").append(ribbon);
     if (!final) return;
     const meta = [
       [g.installed ? "Instalado" : "No instalado", g.installed ? "ok" : ""],
@@ -718,14 +787,18 @@
     ];
     // Epic no informa horas sin login: mejor no mostrar "Nunca jugado"
     if (g.store === "epic") meta.push(["Biblioteca de Epic", ""]);
+    else if (g.store === "gamepass") meta.push(["En PC Game Pass", ""]);
+    else if (g.store === "msstore") meta.push(["Microsoft Store", ""]);
+    else if (g.store === "gog") meta.push([g.hours ? `${g.hours} h jugadas` : "Biblioteca de GOG", ""]); // sin Galaxy no hay horas
     else meta.push([g.hours ? `${g.hours} h jugadas` : "Nunca jugado", ""]);
     if (g.last_played) meta.push([`Jugado por última vez ${ago(g.last_played)}`, ""]);
     if (g.reviews) meta.push([`${g.reviews} · ${g.positive}%`, g.positive >= 80 ? "ok" : g.positive < 50 ? "bad" : ""]);
+    if (prefs.finished.includes(g.appid)) meta.push(["Terminado", "ok"]);
     if (g.released) meta.push([`Salió en ${new Date(g.released * 1000).getFullYear()}`, ""]);
     $("meta").replaceChildren(...meta.map(([t, c]) => {
       const s = document.createElement("span"); s.className = "badge " + c; s.textContent = t; return s;
     }));
-    $("backdrop").style.backgroundImage = g.store === "epic" ? `url("${g.hero || g.cover}")`
+    $("backdrop").style.backgroundImage = g.store !== "steam" ? `url("${g.hero || g.cover}")`
       : `url("${g.hero || cdn + g.appid + "/library_hero.jpg"}"), url("${g.header || cdn + g.appid + "/header.jpg"}")`;
     $("backdrop").classList.add("on");
     $("cover").classList.remove("pop"); void $("cover").offsetWidth; $("cover").classList.add("pop");
@@ -734,7 +807,7 @@
   async function spin() {
     const p = pool();
     if (!p.length) { $("name").textContent = "Ningún juego cumple esos filtros"; $("meta").replaceChildren(); return; }
-    spinning = true; $("spin").disabled = $("play").disabled = $("ignore").disabled = true; $("meta").replaceChildren();
+    spinning = true; $("spin").disabled = $("play").disabled = $("ignore").disabled = $("finish").disabled = true; $("meta").replaceChildren();
     const rnd = () => p[Math.floor(Math.random() * p.length)];
     for (let delay = 45; delay < 380; delay *= 1.15) { show(rnd(), false); await sleep(delay); }
     // evita los últimos sorteados; con pools chicos evita menos, para que siempre quede donde elegir
@@ -744,7 +817,8 @@
     prefs.recent = [pick.appid, ...prefs.recent.filter(x => x !== pick.appid)].slice(0, 10);
     pywebview.api.save_prefs(prefs);
     show(pick, true);
-    spinning = false; $("spin").disabled = $("play").disabled = $("ignore").disabled = false;
+    spinning = false; $("spin").disabled = $("play").disabled = $("ignore").disabled = $("finish").disabled = false;
+    render(); // estado del botón Terminado
     $("spinLabel").textContent = "Otra vez";
   }
 
@@ -770,7 +844,7 @@
       };
       row.onclick = () => { // el ganador pasa a ser el juego elegido
         pick = g; show(g, true); screen(null);
-        $("play").disabled = $("ignore").disabled = false;
+        $("play").disabled = $("ignore").disabled = $("finish").disabled = false; render();
       };
       row.append(Object.assign(document.createElement("div"), { className: "num", textContent: i + 1 }), thumbImg(g),
         Object.assign(document.createElement("span"), { textContent: g.name }), swap);
@@ -804,20 +878,42 @@
 
   $("spin").onclick = spin;
   $("refresh").onclick = () => load(true);
-  $("play").onclick = () => pick && (pick.epic ? pywebview.api.play_epic(pick.epic) : pywebview.api.play(pick.appid));
-  for (const b of $("storeSeg").children) b.onclick = () => { prefs.store = b.dataset.store; render(); };
+  $("play").onclick = () => pick && (pick.epic ? pywebview.api.play_epic(pick.epic) : pick.gog ? pywebview.api.play_gog(pick.gog)
+    : pick.xbox ? pywebview.api.play_xbox(pick.xbox) : pywebview.api.play(pick.appid));
+  // el catálogo de Game Pass lo arma el backend: se guarda la preferencia y se vuelve a leer la biblioteca
+  $("gamepassToggle").onclick = async () => {
+    prefs.gamepass = !prefs.gamepass; render();
+    await pywebview.api.save_prefs(prefs);
+    if (!prefs.gamepass && prefs.store === "gamepass") prefs.store = "all";
+    load();
+  };
+  for (const b of $("playSeg").children) b.onclick = () => {
+    filters.delete("played"); filters.delete("unplayed");
+    if (b.dataset.play) filters.add(b.dataset.play);
+    render();
+  };
+  $("storeSel").onchange = () => { prefs.store = $("storeSel").value; render(); };
   $("ignore").onclick = () => {
     if (!pick || prefs.ignored.includes(pick.appid)) return;
     prefs.ignored.push(pick.appid); render();
-    $("ignore").disabled = $("play").disabled = true;
+    $("ignore").disabled = $("play").disabled = $("finish").disabled = true;
     $("meta").replaceChildren(Object.assign(document.createElement("span"), { className: "badge", textContent: "Ignorado" }));
   };
   suggest($("ignoreInput"),
-    () => games.filter(g => !prefs.ignored.includes(g.appid)).map(g => ({ label: g.name + (g.store === "epic" ? " · Epic" : ""), value: g.appid, game: g })),
+    () => games.filter(g => !prefs.ignored.includes(g.appid)).map(g => ({ label: g.name + storeSuffix(g), value: g.appid, game: g })),
     id => { prefs.ignored.unshift(id); render(); }); // arriba de todo, para ver que se agregó
+  $("finish").onclick = () => {
+    if (!pick) return;
+    const id = pick.appid;
+    prefs.finished = prefs.finished.includes(id) ? prefs.finished.filter(x => x !== id) : [id, ...prefs.finished];
+    render(); show(pick, true);
+  };
+  suggest($("finishedInput"),
+    () => games.filter(g => !prefs.finished.includes(g.appid)).map(g => ({ label: g.name + storeSuffix(g), value: g.appid, game: g })),
+    id => { prefs.finished.unshift(id); render(); });
   // el primer juego que agregás prende la selección; si ya la tenías apagada, la respeta
   suggest($("shortlistInput"),
-    () => games.filter(g => !prefs.shortlist.includes(g.appid)).map(g => ({ label: g.name + (g.store === "epic" ? " · Epic" : ""), value: g.appid, game: g })),
+    () => games.filter(g => !prefs.shortlist.includes(g.appid)).map(g => ({ label: g.name + storeSuffix(g), value: g.appid, game: g })),
     id => { if (!prefs.shortlist.length) prefs.useShortlist = true; prefs.shortlist.unshift(id); render(); }); // arriba, para verlo aunque haya scroll
   $("shortlistChip").onclick = () => { prefs.useShortlist = !prefs.useShortlist; render(); };
   $("shortlistClear").onclick = () => { prefs.shortlist = []; prefs.useShortlist = false; render(); };
@@ -853,7 +949,7 @@
     () => [...groups.keys()].filter(l => !prefs[inp.dataset.rule].includes(l)).map(l => ({ label: l, value: l })),
     l => { prefs[inp.dataset.rule].push(l); render(); });
   document.addEventListener("keydown", e => { if (e.code === "Space" && !spinning && !document.querySelector(".overlay.on") && !["INPUT", "SELECT"].includes(e.target.tagName)) { e.preventDefault(); spin(); } });
-  for (const c of document.querySelectorAll(".chip[data-filter]")) c.onclick = () => {
+  for (const c of document.querySelectorAll("[data-filter]")) c.onclick = () => {
     const f = c.dataset.filter;
     filters.has(f) ? filters.delete(f) : filters.add(f);
     // "nunca jugados" y "ya jugados" se excluyen entre sí

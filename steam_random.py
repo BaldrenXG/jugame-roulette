@@ -1,8 +1,8 @@
-"""Jugame Roulette: elige un juego al azar de tu biblioteca de Steam y Epic (instalados o no).
+"""Jugame Roulette: elige un juego al azar de tu biblioteca de Steam, Epic, GOG, Microsoft Store y PC Game Pass (instalados o no).
 
 Python hace el trabajo (Steam local + Web API); la interfaz es web/index.html dentro de pywebview.
 """
-import base64, binascii, datetime, json, os, re, sys, urllib.error, urllib.parse, urllib.request, winreg
+import base64, binascii, concurrent.futures, datetime, itertools, json, os, re, sqlite3, sys, time, urllib.error, urllib.parse, urllib.request, winreg
 from pathlib import Path
 
 import webview
@@ -16,6 +16,7 @@ DATA.mkdir(exist_ok=True)
 CONFIG = DATA / "config.json"
 STORE_CACHE = DATA / "store_cache.json"
 LIBRARY_CACHE = DATA / "library_cache.json"  # última biblioteca armada, para abrir al instante
+EXTRA_CACHE = DATA / "extra_cache.json"  # portadas de GOG y catálogo de Game Pass
 CACHE_VERSION = 2  # subirlo cuando cambia lo que se guarda por juego, así se vuelve a pedir
 # Steam movió las imágenes de juegos nuevos a rutas con hash; la tienda nos da la ruta exacta
 ASSETS_CDN = "https://shared.akamai.steamstatic.com/store_item_assets/"
@@ -238,6 +239,207 @@ def epic_games(skip_names):
     return []
 
 
+GOG_DB = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData")) / "GOG.com/Galaxy/storage/galaxy-2.0.db"
+
+
+def reg_subkeys(hive, path):
+    """(nombre, clave abierta) de cada subclave; nada si la clave no existe."""
+    try:
+        root = winreg.OpenKey(hive, path)
+    except OSError:
+        return
+    with root:
+        for i in itertools.count():
+            try:
+                name = winreg.EnumKey(root, i)
+            except OSError:
+                return
+            try:
+                with winreg.OpenKey(root, name) as k:
+                    yield name, k
+            except OSError:
+                continue
+
+
+def gog_installed():
+    """Juegos de GOG instalados (con o sin Galaxy), según el registro: {id: {name, exe, dir}}. Sin DLCs."""
+    out = {}
+    for _, k in reg_subkeys(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\GOG.com\Games"):
+        v = lambda n: winreg.QueryValueEx(k, n)[0]
+        try:
+            try:
+                if v("dependsOn"):
+                    continue  # DLC de otro juego
+            except OSError:
+                pass
+            out[str(v("gameID"))] = {"name": v("gameName"), "exe": v("exe"), "dir": v("workingDir")}
+        except OSError:
+            continue
+    return out
+
+
+def gog_galaxy():
+    """Biblioteca de GOG Galaxy 2.0 (base local, sin login): {id: {name, hours, last}}. Vacío si no está Galaxy.
+
+    shortcut: armado con el esquema conocido de galaxy-2.0.db sin poder probarlo acá; si cambia, quedan solo los instalados.
+    """
+    if not GOG_DB.exists():
+        return {}
+    con = sqlite3.connect(GOG_DB.as_uri() + "?mode=ro", uri=True)
+    try:
+        q = lambda sql: [r for r in con.execute(sql).fetchall() if str(r[0]).startswith("gog_")]
+        games = {k[4:]: {"name": None, "hours": 0, "last": 0} for (k,) in q("SELECT releaseKey FROM LibraryReleases")}
+        for k, typ, val in q("SELECT p.releaseKey, t.type, p.value FROM GamePieces p JOIN GamePieceTypes t"
+                             " ON p.gamePieceTypeId = t.id WHERE t.type IN ('originalTitle', 'title')"):
+            if k[4:] in games and (typ == "title" or not games[k[4:]]["name"]):
+                games[k[4:]]["name"] = (json.loads(val) or {}).get("title")
+        for k, mins in q("SELECT releaseKey, minutesInGame FROM GameTimes"):
+            if k[4:] in games:
+                games[k[4:]]["hours"] = round((mins or 0) / 60, 1)
+        for k, date in q("SELECT gameReleaseKey, lastPlayedDate FROM LastPlayedDates"):
+            if k[4:] in games and date:
+                games[k[4:]]["last"] = int(datetime.datetime.fromisoformat(date[:19] + "+00:00").timestamp())
+    finally:
+        con.close()
+    return games
+
+
+def gog_product(gid):
+    """Nombre y portadas de un juego de GOG (API pública, sin login)."""
+    with urllib.request.urlopen(f"https://api.gog.com/v2/games/{gid}?locale=es-ES", timeout=15) as r:
+        d = json.load(r)
+    link = lambda k: (d.get("_links", {}).get(k) or {}).get("href")
+    return {"name": d.get("_embedded", {}).get("product", {}).get("title"),
+            "cover": link("boxArtImage"), "header": link("logo"), "hero": link("galaxyBackgroundImage") or link("backgroundImage")}
+
+
+def gog_games(skip_names, cache):
+    """Juegos de GOG: los de Galaxy (si está) más los instalados. Las portadas se piden una vez y quedan en el cache."""
+    installed = gog_installed()
+    try:
+        galaxy = gog_galaxy()
+    except (sqlite3.Error, ValueError, TypeError, AttributeError):
+        galaxy = {}  # base de Galaxy en un formato que no conocemos: seguimos con los instalados
+    ids = set(galaxy) | set(installed)
+    info = cache.setdefault("gog", {})
+    missing = [i for i in ids if i not in info]
+
+    def fetch(gid):
+        try:
+            return gid, gog_product(gid)
+        except (urllib.error.URLError, ValueError, OSError):
+            return gid, None  # se reintenta la próxima vez
+    with concurrent.futures.ThreadPoolExecutor(8) as ex:
+        for gid, data in ex.map(fetch, missing):
+            if data:
+                info[gid] = data
+    out = []
+    for gid in ids:
+        gal, inst, prod = galaxy.get(gid, {}), installed.get(gid, {}), info.get(gid, {})
+        name = (gal.get("name") or inst.get("name") or prod.get("name") or "").strip()
+        if not name or norm_name(name) in skip_names:
+            continue
+        out.append({"appid": "gog:" + gid, "name": name, "hours": gal.get("hours", 0), "installed": gid in installed,
+                    "last_played": gal.get("last", 0), "family": [], "tags": [], "store": "gog", "gog": gid,
+                    "cover": prod.get("cover"), "header": prod.get("header"), "hero": prod.get("hero"),
+                    "reviews": None, "positive": None, "released": None})
+    return out
+
+
+GAMEPASS_PC = "fdd9e2a7-0fee-49f6-ad69-4354098401ff"  # lista "Todos los juegos de PC" de PC Game Pass
+XBOX_ID = re.compile(r"[A-Z0-9]{12}")
+
+
+def xbox_product(p):
+    """Producto del catálogo de Microsoft → datos que usa la interfaz."""
+    loc = p["LocalizedProperties"][0]
+    img = {}
+    for i in loc.get("Images", []):
+        img.setdefault(i["ImagePurpose"], "https:" + i["Uri"])
+    size = lambda u, w: u and f"{u}?w={w}"  # las originales son enormes
+    date = (p.get("MarketProperties") or [{}])[0].get("OriginalReleaseDate") or ""
+    try:
+        released = int(datetime.datetime.fromisoformat(date[:19] + "+00:00").timestamp())
+    except ValueError:
+        released = None
+    return {"id": p["ProductId"], "name": loc["ProductTitle"].strip(), "pfn": p.get("Properties", {}).get("PackageFamilyName"),
+            "cover": size(img.get("Poster") or img.get("BrandedKeyArt"), 600),
+            "header": size(img.get("TitledHeroArt") or img.get("SuperHeroArt"), 460),
+            "hero": size(img.get("SuperHeroArt") or img.get("TitledHeroArt"), 1280), "released": released}
+
+
+def gamepass_catalog(cache, refresh):
+    """Catálogo público de PC Game Pass (no dice si estás suscripto: eso lo marca el usuario). Se renueva cada 3 días.
+
+    shortcut: mercado AR fijo, igual que la tienda de Steam; si hay amigos de otros países, leer la región de Windows.
+    """
+    gp = cache.get("gamepass")
+    if gp and not refresh and time.time() - gp["at"] < 3 * 86400:
+        return gp["games"]
+    try:
+        with urllib.request.urlopen(f"https://catalog.gamepass.com/sigls/v2?id={GAMEPASS_PC}&language=es-ar&market=AR", timeout=20) as r:
+            ids = [x["id"] for x in json.load(r) if "id" in x]
+
+        def batch(chunk):
+            url = f"https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds={','.join(chunk)}&market=AR&languages=es-ar"
+            with urllib.request.urlopen(url, timeout=20) as r:
+                return [xbox_product(p) for p in json.load(r).get("Products", []) if p.get("LocalizedProperties")]
+        with concurrent.futures.ThreadPoolExecutor(8) as ex:
+            games = [g for part in ex.map(batch, [ids[i:i + 20] for i in range(0, len(ids), 20)]) for g in part]
+    except (urllib.error.URLError, ValueError, KeyError, OSError):
+        return gp["games"] if gp else []  # sin conexión: el catálogo guardado, aunque sea viejo
+    cache["gamepass"] = {"at": time.time(), "games": games}
+    return games
+
+
+def appx_families():
+    """Package family names de las apps instaladas (los juegos de Game Pass para PC se instalan así)."""
+    path = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages"
+    fams = set()
+    for full, _ in reg_subkeys(winreg.HKEY_CURRENT_USER, path):
+        parts = full.split("_")  # Nombre_Versión_Arquitectura_Recurso_Publisher
+        if len(parts) >= 5:
+            fams.add(f"{parts[0]}_{parts[-1]}")
+    return fams
+
+
+def msstore_games(skip_names, cache):
+    """Juegos instalados desde la Microsoft Store o la app de Xbox (comprados o de Game Pass).
+
+    Sin login no se ven los comprados que no están instalados. Cada app instalada se busca una sola vez en el
+    catálogo de Microsoft para saber si es un juego; la respuesta queda en el cache (None = no es un juego).
+    """
+    known = cache.setdefault("msstore", {})
+
+    def fetch(pfn):
+        url = (f"https://displaycatalog.mp.microsoft.com/v7.0/products/lookup?alternateId=PackageFamilyName"
+               f"&value={urllib.parse.quote(pfn)}&market=AR&languages=es-ar")
+        try:
+            with urllib.request.urlopen(url, timeout=20) as r:
+                found = [p for p in json.load(r).get("Products", []) if p.get("ProductKind") == "Game" and p.get("LocalizedProperties")]
+            return pfn, xbox_product(found[0]) if found else None
+        except (urllib.error.URLError, ValueError, KeyError, OSError):
+            return pfn, False  # se reintenta la próxima vez
+    families = appx_families()
+    with concurrent.futures.ThreadPoolExecutor(8) as ex:
+        for pfn, prod in ex.map(fetch, [f for f in families if f not in known]):
+            if prod is not False:
+                known[pfn] = prod
+    return [{"appid": "xbox:" + g["id"], "name": g["name"], "hours": 0, "installed": True, "last_played": 0, "family": [],
+             "tags": [], "store": "msstore", "xbox": g["id"], **{k: g[k] for k in ("cover", "header", "hero", "released")},
+             "reviews": None, "positive": None}
+            for pfn, g in known.items() if g and pfn in families and norm_name(g["name"]) not in skip_names]
+
+
+def gamepass_games(skip_names, cache, refresh):
+    """Juegos de PC Game Pass, menos los que ya tenés en otra tienda."""
+    installed = appx_families()
+    return [{"appid": "xbox:" + g["id"], "name": g["name"], "hours": 0, "installed": g["pfn"] in installed,
+             "last_played": 0, "family": [], "tags": [], "store": "gamepass", "xbox": g["id"],
+             **{k: g[k] for k in ("cover", "header", "hero", "released")}, "reviews": None, "positive": None}
+            for g in gamepass_catalog(cache, refresh) if norm_name(g["name"]) not in skip_names]
+
+
 def norm_name(name):
     return re.sub(r"[^a-z0-9]", "", name.lower())
 
@@ -298,6 +500,14 @@ class Api:
         view = [{**g, "store": "steam"} for g in to_view(games, installed_ids(steam), store)]
         epic = epic_games({norm_name(g["name"]) for g in view})
         view += epic
+        extra = json.loads(EXTRA_CACHE.read_text(encoding="utf-8")) if EXTRA_CACHE.exists() else {}
+        if refresh is True:
+            extra.pop("gog", None)  # "Actualizar" vuelve a pedir las portadas de GOG
+        view += gog_games({norm_name(g["name"]) for g in view}, extra)
+        view += msstore_games({norm_name(g["name"]) for g in view}, extra)  # antes que Game Pass: si lo instalaste, figura como tuyo
+        if cfg.get("prefs", {}).get("gamepass"):  # solo si el usuario dijo que tiene Game Pass
+            view += gamepass_games({norm_name(g["name"]) for g in view}, extra, refresh is True)
+        EXTRA_CACHE.write_text(json.dumps(extra), encoding="utf-8")
         # launcher instalado pero sin juegos leídos: casi siempre falta abrir la Biblioteca una vez para que arme la caché
         epic_missing = not epic and any(p.exists() for p in (EPIC_DATA.parent, EPIC_V2, Path(os.environ.get("LOCALAPPDATA", "")) / "Epic Games/Launcher"))
         result = {"games": view, "collections": collections(steam, sid, app_tags), "epic_missing": epic_missing}
@@ -353,6 +563,28 @@ class Api:
         if EPIC_ID.fullmatch(str(epic_id)):
             os.startfile(f"com.epicgames.launcher://apps/{urllib.parse.quote(epic_id)}?action=launch&silent=true")
 
+    def play_gog(self, gid):
+        # instalado: se abre el .exe que registró GOG; si no, la ficha del juego en Galaxy (ofrece instalarlo)
+        gid = str(gid)
+        if not gid.isdigit():
+            return
+        inst = gog_installed().get(gid)
+        try:
+            if inst and Path(inst["exe"]).exists():
+                os.startfile(inst["exe"], cwd=inst["dir"])
+            else:
+                os.startfile(f"goggalaxy://openGameView/{gid}")
+        except OSError:
+            os.startfile(f"https://www.gog.com/game/{gid}")  # sin Galaxy: al menos la tienda
+
+    def play_xbox(self, pid):
+        # la app de Xbox muestra el juego con Jugar o Instalar
+        if XBOX_ID.fullmatch(str(pid)):
+            try:
+                os.startfile(f"msxbox://game/?productId={pid}")
+            except OSError:
+                os.startfile(f"ms-windows-store://pdp/?productid={pid}")  # sin la app de Xbox: Microsoft Store
+
 
 _epic = epic_from_catalog([
     {"id": "c1", "namespace": "ns", "title": " Juego ", "categories": [{"path": "games"}, {"path": "applications"}],
@@ -365,6 +597,14 @@ assert [(g["appid"], g["name"], g["installed"], g["epic"], g["header"]) for g in
 _epic = epic_from_catalog(_epic_items := [{"id": "c1", "namespace": "ns", "title": "J", "categories": [{"path": "games"}, {"path": "applications"}],
                            "releaseInfo": [{"appId": "App1", "platform": ["Windows"]}]}], set(), {"App1": 2.5}, {"ns:c1:App1": 99})
 assert (_epic[0]["hours"], _epic[0]["last_played"], _epic[0]["installed"]) == (2.5, 99, False)
+_xp = xbox_product({"ProductId": "9ABC", "Properties": {"PackageFamilyName": "Pub.Game_xyz"},
+                    "MarketProperties": [{"OriginalReleaseDate": "2020-05-01T00:00:00.0000000Z"}],
+                    "LocalizedProperties": [{"ProductTitle": " Juego ", "Images": [
+                        {"ImagePurpose": "Poster", "Uri": "//img/p"}, {"ImagePurpose": "Poster", "Uri": "//img/otro"},
+                        {"ImagePurpose": "SuperHeroArt", "Uri": "//img/h"}]}]})
+assert (_xp["name"], _xp["pfn"], _xp["cover"], _xp["header"], _xp["hero"], _xp["released"]) == \
+    ("Juego", "Pub.Game_xyz", "https://img/p?w=600", "https://img/h?w=460", "https://img/h?w=1280", 1588291200)
+assert XBOX_ID.fullmatch("9P8LR42PTRGJ") and not XBOX_ID.fullmatch("9P8LR42PTRGJ&calc")
 assert norm_name("Amnesia:  The Dark Descent™") == norm_name("amnesia the dark descent")
 assert EPIC_ID.fullmatch("ns:c1:App1") and not EPIC_ID.fullmatch("x&calc.exe")
 assert library_paths('"path"\t\t"D:\\\\SteamLibrary"') == [Path("D:\\SteamLibrary")]
