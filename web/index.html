@@ -57,11 +57,23 @@
   aside summary::-webkit-details-marker { display: none; }
   aside summary:hover { color: var(--muted); }
   /* flecha que gira al abrir */
-  aside summary::after { content: ""; margin-left: auto; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform .2s; }
+  aside summary::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform .2s; }
   aside details[open] summary::after { transform: rotate(45deg); }
   /* cuántos filtros activos tiene la sección (se ve aunque esté cerrada) */
   .count { font-size: 10.5px; letter-spacing: 0; text-transform: none; padding: 1px 7px; border-radius: 999px; background: rgba(91,140,255,.18); color: var(--accent); }
   .count:empty { display: none; }
+  /* "?" de cada sección: explicación corta al pasar el mouse */
+  .help {
+    position: relative; margin-left: auto; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%;
+    border: 1px solid currentColor; font-size: 10px; letter-spacing: 0; cursor: help;
+  }
+  .help:hover { color: var(--text); }
+  .help::after {
+    content: attr(data-tip); display: none; position: absolute; right: -4px; top: calc(100% + 8px); z-index: 30; width: 230px;
+    padding: 8px 10px; border-radius: 8px; background: var(--surface2); border: 1px solid var(--line2); box-shadow: 0 12px 30px rgba(0,0,0,.5);
+    font-size: 12.5px; font-weight: 400; line-height: 1.4; text-transform: none; color: var(--text); white-space: normal;
+  }
+  .help:hover::after { display: block; }
   .sec { display: flex; flex-direction: column; gap: 10px; padding-bottom: 16px; }
   .label { font-size: 12px; color: var(--muted); }
   .field-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
@@ -174,6 +186,9 @@
     background: var(--field); border: 1px solid transparent; font-size: 13.5px;
   }
   .ignored-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* selección: ~5 juegos a la vista, el resto con scroll */
+  #shortlist { max-height: 256px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  #shortlist:empty { display: none; }
   .thumb { width: 64px; height: 30px; object-fit: cover; border-radius: 4px; flex-shrink: 0; background: var(--surface2); }
 
   /* desplegable de sugerencias (reemplaza al <datalist> nativo, que no se puede estilar ni lleva imágenes) */
@@ -250,7 +265,7 @@
 <div class="layout">
   <aside>
     <details data-sec="perfiles" open>
-      <summary>Perfiles <span class="count" id="cnt-perfiles"></span></summary>
+      <summary>Perfiles <span class="count" id="cnt-perfiles"></span><span class="help" data-tip="Guardá una combinación de filtros con un nombre y volvé a usarla con un clic." onclick="event.preventDefault()">?</span></summary>
       <div class="sec">
         <div class="tokens" id="profiles"></div>
         <div class="inline">
@@ -260,8 +275,21 @@
       </div>
     </details>
 
+    <details data-sec="seleccion" open>
+      <summary>Mi selección <span class="count" id="cnt-seleccion"></span><span class="help" data-tip="Elegí a mano los juegos que tenés ganas de jugar y la ruleta sortea solo entre ellos, sin mirar los demás filtros." onclick="event.preventDefault()">?</span></summary>
+      <div class="sec">
+        <div class="rule">
+          <input id="shortlistInput" placeholder="Agregar un juego" autocomplete="off" spellcheck="false">
+          <div id="shortlist"></div></div>
+        <div class="filters" id="shortlistRow" style="display:none">
+          <button class="chip" id="shortlistChip" title="Ignora los demás filtros y sortea solo entre los juegos elegidos">Girar solo entre estos</button>
+          <button class="chip" id="shortlistClear">Vaciar</button>
+        </div>
+      </div>
+    </details>
+
     <details data-sec="biblioteca" open>
-      <summary>Biblioteca <span class="count" id="cnt-biblioteca"></span></summary>
+      <summary>Biblioteca <span class="count" id="cnt-biblioteca"></span><span class="help" data-tip="Filtrá por instalados, jugados o sin jugar, tienda y horas jugadas." onclick="event.preventDefault()">?</span></summary>
       <div class="sec">
         <div class="filters">
           <button class="chip" data-filter="installed">Solo instalados</button>
@@ -278,7 +306,7 @@
     </details>
 
     <details data-sec="tags" open>
-      <summary>Tags y colecciones <span class="count" id="cnt-tags"></span></summary>
+      <summary>Tags y colecciones <span class="count" id="cnt-tags"></span><span class="help" data-tip="Sorteá solo juegos de ciertos tags de Steam o de tus colecciones, o dejá afuera los que no quieras." onclick="event.preventDefault()">?</span></summary>
       <div class="sec">
         <div class="rule"><span class="label">Solo de</span><div class="tokens" id="incl"></div>
           <input placeholder="Agregar tag o colección" data-rule="incl" autocomplete="off" spellcheck="false"></div>
@@ -291,7 +319,7 @@
     </details>
 
     <details data-sec="amigos" open>
-      <summary>Amigos <span class="count" id="cnt-amigos"></span></summary>
+      <summary>Amigos <span class="count" id="cnt-amigos"></span><span class="help" data-tip="Sumá amigos y la ruleta elige entre los juegos que tienen en común. Acá también marcás tu biblioteca familiar." onclick="event.preventDefault()">?</span></summary>
       <div class="sec">
         <div class="tokens" id="party"></div>
         <div class="seg" id="partyMode" style="display:none" title="Con dos o más amigos: qué juegos entran en la ruleta">
@@ -302,7 +330,7 @@
     </details>
 
     <details data-sec="ignorados" open>
-      <summary>Ignorados <span class="count" id="cnt-ignorados"></span></summary>
+      <summary>Ignorados <span class="count" id="cnt-ignorados"></span><span class="help" data-tip="Juegos que nunca van a salir en la ruleta." onclick="event.preventDefault()">?</span></summary>
       <div class="sec">
         <button class="btn sm ghost block" id="ignoredInfo" onclick="screen('ignoredScreen')"></button>
       </div>
@@ -395,7 +423,7 @@
   let games = [], pick = null, spinning = false;
   const filters = new Set();
   // "📁 Colección" / "🏷 Tag" → Set de appids; incl/excl guardan esas etiquetas
-  let groups = new Map(), prefs = { filters: [], incl: [], excl: [], ignored: [], maxHours: null, recent: [], tagDepth: 10, profiles: {}, favFriends: [], collapsed: [], family: [], partyMode: "all", pollSize: 5, store: "all" };
+  let groups = new Map(), prefs = { filters: [], incl: [], excl: [], ignored: [], maxHours: null, recent: [], tagDepth: 10, profiles: {}, favFriends: [], collapsed: [], family: [], partyMode: "all", pollSize: 5, store: "all", shortlist: [], useShortlist: false };
   let poll = []; // juegos de la votación actual, en orden
   let collections = [];
   // amigos elegidos para la ruleta compartida: steamid → {name, avatar, appids: Set}. No se guarda entre sesiones.
@@ -416,7 +444,7 @@
     games = res.games;
     const installed = games.filter(g => g.installed).length;
     const fam = games.filter(g => g.family.length).length, epic = games.filter(g => g.store === "epic").length;
-    $("stats").textContent = `${games.length - fam - epic} juegos` + (fam ? ` · ${fam} de la familia` : "")
+    $("stats").textContent = `${games.length} juegos` + (fam || epic ? ` · ${games.length - fam - epic} de Steam` : "") + (fam ? ` · ${fam} de la familia` : "")
       + (epic ? ` · ${epic} de Epic` : "") + ` · ${installed} instalados`;
     $("storeRow").style.display = epic ? "" : "none";
     $("epicNote").style.display = res.epic_missing ? "" : "none";
@@ -459,7 +487,11 @@
     buildGroups(); render();
   }
 
+  // con la selección activa se sortea solo entre esos juegos, sin mirar filtros (los elegiste a mano)
+  const shortlistOn = () => prefs.useShortlist && prefs.shortlist.length > 0;
+
   function pool() {
+    if (shortlistOn()) return games.filter(g => prefs.shortlist.includes(g.appid));
     const ignored = new Set(prefs.ignored);
     const inAny = (labels, g) => labels.some(l => groups.get(l)?.has(g.appid));
     return games.filter(g =>
@@ -477,7 +509,7 @@
   // pinta chips, listas y contador de ignorados según prefs, y los guarda
   function render() {
     prefs.filters = [...filters];
-    for (const x of document.querySelectorAll(".chip")) x.classList.toggle("on", filters.has(x.dataset.filter));
+    for (const x of document.querySelectorAll(".chip[data-filter]")) x.classList.toggle("on", filters.has(x.dataset.filter));
     for (const rule of ["incl", "excl"]) $(rule).replaceChildren(...prefs[rule].map(l => {
       const t = document.createElement("span"); t.className = "token"; t.textContent = l; t.title = "Quitar";
       t.onclick = () => { prefs[rule] = prefs[rule].filter(x => x !== l); render(); };
@@ -504,9 +536,20 @@
       return row;
     }));
     if (!prefs.ignored.length) $("ignoredList").append(Object.assign(document.createElement("p"), { textContent: "Todavía no ignoraste ningún juego." }));
-    const activeProfile = Object.keys(prefs.profiles).find(k => JSON.stringify(PROFILE_KEYS.map(x => prefs.profiles[k][x])) === snapshot());
+    $("shortlist").replaceChildren(...prefs.shortlist.map(id => {
+      const row = document.createElement("div"); row.className = "ignored-row";
+      const g = byId.get(id), name = g?.name || `App ${id}`;
+      const quitar = Object.assign(document.createElement("button"), { textContent: "✕", title: "Quitar" });
+      quitar.onclick = () => { prefs.shortlist = prefs.shortlist.filter(x => x !== id); render(); };
+      row.append(thumbImg(g || { appid: id }), Object.assign(document.createElement("span"), { textContent: name, title: name }), quitar);
+      return row;
+    }));
+    $("shortlistRow").style.display = prefs.shortlist.length ? "" : "none";
+    $("shortlistChip").classList.toggle("on", prefs.useShortlist);
+    const activeProfile =Object.keys(prefs.profiles).find(k => JSON.stringify(PROFILE_KEYS.map(x => prefs.profiles[k][x])) === snapshot());
     const counts = {
       perfiles: activeProfile || "",
+      seleccion: prefs.shortlist.length,
       biblioteca: filters.size + (prefs.maxHours != null) + (prefs.store !== "all"),
       tags: prefs.incl.length + prefs.excl.length,
       amigos: party.size,
@@ -516,7 +559,7 @@
     for (const b of $("storeSeg").children) b.classList.toggle("on", b.dataset.store === prefs.store);
     const n = pool().length;
     $("poolCount").textContent = (n === 1 ? "1 juego posible" : `${n} juegos posibles`)
-      + (!party.size ? "" : party.size > 1 && prefs.partyMode === "any" ? " con alguno de tus amigos" : " en común");
+      + (shortlistOn() ? " de tu selección" : !party.size ? "" : party.size > 1 && prefs.partyMode === "any" ? " con alguno de tus amigos" : " en común");
     $("partyMode").style.display = party.size > 1 ? "" : "none";
     for (const b of $("partyMode").children) b.classList.toggle("on", b.dataset.mode === prefs.partyMode);
     $("party").replaceChildren(...[...party].map(([id, f]) => {
@@ -772,6 +815,12 @@
   suggest($("ignoreInput"),
     () => games.filter(g => !prefs.ignored.includes(g.appid)).map(g => ({ label: g.name + (g.store === "epic" ? " · Epic" : ""), value: g.appid, game: g })),
     id => { prefs.ignored.unshift(id); render(); }); // arriba de todo, para ver que se agregó
+  // el primer juego que agregás prende la selección; si ya la tenías apagada, la respeta
+  suggest($("shortlistInput"),
+    () => games.filter(g => !prefs.shortlist.includes(g.appid)).map(g => ({ label: g.name + (g.store === "epic" ? " · Epic" : ""), value: g.appid, game: g })),
+    id => { if (!prefs.shortlist.length) prefs.useShortlist = true; prefs.shortlist.unshift(id); render(); }); // arriba, para verlo aunque haya scroll
+  $("shortlistChip").onclick = () => { prefs.useShortlist = !prefs.useShortlist; render(); };
+  $("shortlistClear").onclick = () => { prefs.shortlist = []; prefs.useShortlist = false; render(); };
   // sin favoritos marcados se muestran todos; con favoritos, solo ellos salvo que pidas ver todos
   function filterFriends() {
     const q = $("friendSearch").value.toLowerCase(), onlyFavs = prefs.favFriends.length && !showAllFriends;
@@ -804,7 +853,7 @@
     () => [...groups.keys()].filter(l => !prefs[inp.dataset.rule].includes(l)).map(l => ({ label: l, value: l })),
     l => { prefs[inp.dataset.rule].push(l); render(); });
   document.addEventListener("keydown", e => { if (e.code === "Space" && !spinning && !document.querySelector(".overlay.on") && !["INPUT", "SELECT"].includes(e.target.tagName)) { e.preventDefault(); spin(); } });
-  for (const c of document.querySelectorAll(".chip")) c.onclick = () => {
+  for (const c of document.querySelectorAll(".chip[data-filter]")) c.onclick = () => {
     const f = c.dataset.filter;
     filters.has(f) ? filters.delete(f) : filters.add(f);
     // "nunca jugados" y "ya jugados" se excluyen entre sí
